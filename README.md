@@ -19,6 +19,13 @@ Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpap
 | <img src="docs/daylight.png" width="400" alt="Daylight"><br>Daylight | <img src="docs/blossom.png" width="400" alt="Blossom"><br>Blossom |
 | <img src="docs/classic.png" width="400" alt="Classic"><br>Classic | |
 
+## Desktop logo
+
+A GentleOS/32 logo sits in the top left corner of the desktop, and adapts
+its colors to the wallpaper. Turn it on or off in **Apps > Settings**.
+
+<img src="docs/settings.png" width="400" alt="Settings app with the desktop logo on">
+
 ## Demos
 
 Graphics demos in the style of the old demoscene and of the pseudo 3D arcade

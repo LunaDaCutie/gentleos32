@@ -110,6 +110,7 @@ extern void gui_theme_set_classic(void);
 extern void gui_title_bar_init(widget_st *bar, window_st *window);
 /* gui/wallpaper.c */
 extern int gui_wallpaper_index;
+extern int gui_logo_visible;
 extern void gui_wallpaper_draw_row(uint8_t *dst, int x, int y, int count, size_st size);
 extern int gui_wallpaper_count(void);
 extern const char *gui_wallpaper_name(int index);

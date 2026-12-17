@@ -2,6 +2,17 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## 0.0.1cb - 2026-12-17
+
+### Added
+
+- GentleOS/32 logo by Luna in the top left corner of the desktop, on top
+  of the wallpaper. It is shown by default, and adapts to every wallpaper:
+  light letters on dark skies, dark letters on light ones, and the moon
+  and "/32" in the accent color of the wallpaper
+- Settings app, with a button to turn the desktop logo on or off. The
+  choice lasts until the computer restarts
+
 ## 0.0.1ca - 2026-12-17
 
 ### Added

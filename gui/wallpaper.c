@@ -197,6 +197,30 @@ static const uint8_t dither[8][8] = {
     { 63, 31, 55, 23, 61, 29, 53, 21 },
 };
 
+/*
+ * Logo in the top left corner of the desktop, drawn over the wallpaper.
+ * Its colors are picked for each wallpaper, see logo_set_colors().
+ */
+enum {
+    LOGO_X = 12,
+    LOGO_Y = 10,
+    LOGO_W = 212,
+    LOGO_H = 46,
+    LOGO_MIN_WIDTH = 400,   /* no logo in the small preview */
+
+    LOGO_NONE = 0,
+    LOGO_TEXT,
+    LOGO_ACCENT,
+    LOGO_OUTLINE,
+    LOGO_TYPES,
+};
+
+global int gui_logo_visible = 1;
+
+static uint8_t logo_mask[LOGO_H][LOGO_W];
+static uint8_t logo_colors[LOGO_TYPES];
+static int logo_ready = 0;
+
 /* Top edge of every layer, in virtual coordinates */
 static int16_t layer_tops[LAYERS_MAX][SCENE_WIDTH];
 
@@ -374,17 +398,117 @@ scene_color(const wallpaper_st *w, int x, int y, int threshold)
     return ret;
 }
 
+/* Draw a moon, "GentleOS/32" twice the font size, and "by Luna" below */
+static void
+logo_build(void)
+{
+    static uint8_t text[16 * 88];
+    surface_st sf = { .size = { .width = 88, .height = 16 }, .pitch = 88, .pixels = text };
+    int x, y, dx, dy;
+
+    memset(logo_mask, LOGO_NONE, sizeof(logo_mask));
+    memset(text, LOGO_NONE, sizeof(text));
+
+    gui_surface_draw_str_at(&sf, 0, 0, font_8x16, "GentleOS", LOGO_TEXT, LOGO_NONE);
+    gui_surface_draw_str_at(&sf, 64, 0, font_8x16, "/32", LOGO_ACCENT, LOGO_NONE);
+
+    for (y = 0; y < 16; ++y) {
+        for (x = 0; x < 88; ++x) {
+            for (dy = 0; dy < 2; ++dy) {
+                for (dx = 0; dx < 2; ++dx) {
+                    logo_mask[2 + 2 * y + dy][32 + 2 * x + dx] = text[y * 88 + x];
+                }
+            }
+        }
+    }
+
+    memset(text, LOGO_NONE, sizeof(text));
+    sf.size.height = 8;
+    gui_surface_draw_str_at(&sf, 0, 0, font_8x8, "by Luna", LOGO_TEXT, LOGO_NONE);
+
+    for (y = 0; y < 8; ++y) {
+        for (x = 0; x < 56; ++x) {
+            logo_mask[36 + y][34 + x] = text[y * 88 + x];
+        }
+    }
+
+    /* Crescent moon: a disc with another one cut out of it */
+    for (y = 0; y < 26; ++y) {
+        for (x = 0; x < 26; ++x) {
+            int ax = x - 13, ay = y - 12;
+            int bx = x - 19, by = y - 7;
+
+            if (ax * ax + ay * ay <= 144 && bx * bx + by * by > 100) {
+                logo_mask[4 + y][2 + x] = LOGO_ACCENT;
+            }
+        }
+    }
+
+    /* Outline everything, so that it can be read on any wallpaper */
+    for (y = 1; y < LOGO_H - 1; ++y) {
+        for (x = 1; x < LOGO_W - 1; ++x) {
+            if (logo_mask[y][x] != LOGO_NONE) {
+                continue;
+            }
+
+            for (dy = -1; dy <= 1; ++dy) {
+                for (dx = -1; dx <= 1; ++dx) {
+                    int v = logo_mask[y + dy][x + dx];
+
+                    if (v == LOGO_TEXT || v == LOGO_ACCENT) {
+                        logo_mask[y][x] = LOGO_OUTLINE;
+                    }
+                }
+            }
+        }
+    }
+
+    logo_ready = 1;
+}
+
+/* Dark letters on light skies, and light letters on dark ones */
+static void
+logo_set_colors(const wallpaper_st *w)
+{
+    uint32_t sky = w->colors[0];
+    int r = (sky >> 16) & 0xff, g = (sky >> 8) & 0xff, b = sky & 0xff;
+    int light = (r * 3 + g * 6 + b) / 10 >= 150;
+
+    logo_colors[LOGO_TEXT] = light ? 0x00 : WHITE;
+    logo_colors[LOGO_OUTLINE] = light ? WHITE : 0x00;
+    logo_colors[LOGO_ACCENT] = gui_theme.accent;
+}
+
 /* Draw a part of a single row of the wallpaper scaled to the given size */
 global void
 gui_wallpaper_draw_row(uint8_t *dst, int x, int y, int count, size_st size)
 {
     const wallpaper_st *w = &wallpapers[gui_wallpaper_index];
     int scene_y = y * SCENE_HEIGHT / size.height;
+    uint8_t *row = dst;
+    int x0 = x, x1 = x + count;
 
     for (; count > 0; --count, ++x) {
         int scene_x = x * SCENE_WIDTH / size.width;
 
         *(dst++) = color_slots[scene_color(w, scene_x, scene_y, dither[y & 7][x & 7])];
+    }
+
+    if (!gui_logo_visible || size.width < LOGO_MIN_WIDTH
+        || y < LOGO_Y || y >= LOGO_Y + LOGO_H) {
+        return;
+    }
+
+    if (!logo_ready) {
+        logo_build();
+    }
+
+    for (x = MAX(x0, LOGO_X); x < MIN(x1, LOGO_X + LOGO_W); ++x) {
+        int v = logo_mask[y - LOGO_Y][x - LOGO_X];
+
+        if (v != LOGO_NONE) {
+            row[x - x0] = logo_colors[v];
+        }
     }
 }
 
@@ -436,4 +560,6 @@ gui_wallpaper_set(int index)
     if (w->classic) {
         gui_theme_set_classic();
     }
+
+    logo_set_colors(w);
 }

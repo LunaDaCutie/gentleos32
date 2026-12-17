@@ -11,6 +11,7 @@ extern bitmap_st icon_patterns;
 extern bitmap_st icon_player;
 extern bitmap_st icon_pong;
 extern bitmap_st icon_racer;
+extern bitmap_st icon_settings;
 extern bitmap_st icon_sudoku;
 extern bitmap_st icon_tetris;
 extern bitmap_st icon_wallpaper;
