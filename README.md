@@ -10,7 +10,7 @@ You can find more information on its [website](https://luke8086.dev/gentleos/32)
 ## Boot screen
 
 GentleOS/32 starts with an animated rainbow version of the logo, which plays
-for 15 seconds. Press **Esc** to skip it.
+for 10 seconds.
 
 <img src="docs/boot.png" width="400" alt="Boot screen with the rainbow logo">
 

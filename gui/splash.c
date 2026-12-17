@@ -12,7 +12,7 @@
 #include <gui.h>
 
 enum {
-    SPLASH_MSECS = 15000,
+    SPLASH_MSECS = 10000,
     FADE_MSECS = 800,
     FRAME_MSECS = 20,
     HUE_MSECS = 110,        /* time for the rainbow to move by one stripe */
@@ -161,21 +161,15 @@ build_image(uint8_t *image, uint8_t *mask)
         font_8x8, "Starting up...", DIM, BLACK);
 }
 
-/* Throw away the events, returns 1 if Esc was pressed to skip the screen */
-static int
+/* Throw away the keys and clicks, the boot screen always plays in full */
+static void
 drain_events(void)
 {
     event_st event;
-    int skip = 0;
 
     while (krn_event_count() > 0) {
-        if (krn_event_pop(&event) == 0 && event.type == EVENT_KEY_DOWN
-            && event.key_code == KEY_ESC) {
-            skip = 1;
-        }
+        krn_event_pop(&event);
     }
-
-    return skip;
 }
 
 global void
@@ -225,11 +219,7 @@ gui_splash(void)
             break;
         }
 
-        if (drain_events() && t < SPLASH_MSECS - FADE_MSECS) {
-            /* Skip to the fade out */
-            start -= SPLASH_MSECS - FADE_MSECS - t;
-            continue;
-        }
+        drain_events();
 
         if (t - last < FRAME_MSECS && last != 0) {
             cpu_hlt();

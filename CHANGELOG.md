@@ -8,8 +8,8 @@ Changes made in Luna's version of GentleOS/32.
 
 - Animated boot screen with a big rainbow version of the desktop logo.
   The rainbow flows over the logo and fills a loading bar, then the screen
-  fades out to the desktop after 15 seconds. Esc skips it. The animation
-  only changes palette colors, so it stays smooth even on a 386
+  fades out to the desktop after 10 seconds. The animation only changes
+  palette colors, so it stays smooth even on a 386
 
 ## 0.0.1cb - 2026-12-17
 
