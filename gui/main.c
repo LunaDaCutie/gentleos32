@@ -33,22 +33,6 @@ global app_st *gui_apps[] = {
 
 global unsigned gui_apps_count = (sizeof(gui_apps) / sizeof(gui_apps[0]));
 
-global bitmap_st *
-gui_load_bitmap(const char *name)
-{
-    file_st *file = file_lookup(name);
-    bitmap_st *bitmap;
-
-    if (!file) {
-        return NULL;
-    }
-
-    bitmap = (bitmap_st *)file->addr;
-    bitmap->pixels = (uint8_t *)((uint32_t)file->addr + sizeof(bitmap_st));
-
-    return bitmap;
-}
-
 static int
 gui_do_launch_app(app_st *app)
 {
@@ -129,7 +113,7 @@ gui_main(void)
     gui_fb_init();
     gui_planar_init();
     gui_pointer_init();
-    gui_theme_set(GUI_THEME_DARK);
+    gui_wallpaper_set(0);
     gui_wm_init();
     gui_fb_flush();
 

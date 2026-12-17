@@ -19,11 +19,8 @@ extern void gui_fb_draw_start(void);
 extern void gui_fb_draw_end(void);
 extern void gui_fb_mark_dirty(rect_st rect);
 extern void gui_fb_draw_rect(rect_st rect, uint8_t color, int mark_dirty);
-extern void gui_fb_draw_pattern(rect_st rect, bitmap_st *pattern, uint8_t c1, uint8_t c2);
-extern void gui_fb_draw_gradient(rect_st rect, uint8_t top, uint8_t bottom);
 extern void gui_fb_draw_surface(int dst_x, int dst_y, surface_st *src_sf, rect_st src_rect, int mark_dirty);
-extern void gui_fb_draw_tiles(rect_st rect, bitmap_st *bmp);
-extern void gui_fb_draw_pixelart(rect_st rect, bitmap_st *bitmap);
+extern void gui_fb_draw_wallpaper(rect_st rect);
 extern void gui_fb_draw_outline(rect_st rect);
 extern void gui_fb_flush(void);
 extern void gui_fb_init(void);
@@ -43,7 +40,6 @@ extern void gui_list_widget_init_page_buttons(list_widget_st *list, widget_st *p
 /* gui/main.c */
 extern app_st *gui_apps[];
 extern unsigned gui_apps_count;
-extern bitmap_st *gui_load_bitmap(const char *name);
 extern void gui_launch_app(app_st *app);
 extern int gui_handle_key(event_st event);
 extern void gui_main(void);
@@ -54,7 +50,6 @@ extern void gui_panel_init(void);
 /* gui/planar.c */
 extern void gui_planar_flush(rect_st rect);
 extern void gui_planar_draw_rect(rect_st rect, uint8_t color);
-extern void gui_planar_draw_pattern_abs(rect_st dst_rect, bitmap_st *pattern, uint8_t c1, uint8_t c2);
 extern void gui_planar_draw_surface(int dst_x, int dst_y, surface_st *src, rect_st src_rect);
 extern void gui_planar_draw_pointer(int dst_x, int dst_y);
 extern void gui_planar_xor_corners(rect_st rect);
@@ -105,14 +100,20 @@ extern void gui_surface_draw_str_cr(surface_st *surface, rect_st rect, int paddi
 extern void gui_surface_draw_bitmap_1bpp(surface_st *surface, rect_st src_rect, int dst_x, int dst_y, bitmap_st *bitmap, uint8_t fill);
 extern void gui_surface_draw_bitmap(surface_st *surface, int dst_x, int dst_y, bitmap_st *bitmap, uint8_t fill);
 extern void gui_surface_draw_bitmap_centered(surface_st *surface, rect_st rect, bitmap_st *bitmap, uint8_t fill);
-extern void gui_surface_draw_pattern_abs(surface_st *surface, rect_st reg, bitmap_st *b, uint8_t col1, uint8_t col2);
 extern void gui_surface_draw_pattern_rel(surface_st *surface, rect_st reg, bitmap_st *b, uint8_t col1, uint8_t col2);
 extern void gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t fill, int border);
+extern rect_st gui_surface_draw_selection(surface_st *surface, rect_st rect);
 /* gui/theme.c */
 extern gui_theme_st gui_theme;
-extern void gui_theme_set(int theme);
+extern void gui_theme_set(int light, uint32_t muted, uint32_t surface, uint32_t raised, uint32_t border, uint32_t accent);
 /* gui/title_bar.c */
 extern void gui_title_bar_init(widget_st *bar, window_st *window);
+/* gui/wallpaper.c */
+extern int gui_wallpaper_index;
+extern void gui_wallpaper_draw_row(uint8_t *dst, int x, int y, int count, size_st size);
+extern int gui_wallpaper_count(void);
+extern const char *gui_wallpaper_name(int index);
+extern void gui_wallpaper_set(int index);
 /* gui/widget.c */
 extern void gui_widget_draw(widget_st *widget);
 /* gui/window.c */
@@ -131,16 +132,11 @@ extern void gui_window_on_pointer_alt(window_st *window, event_st event);
 extern void gui_window_on_active_change(window_st *window);
 /* gui/wm.c */
 extern rect_st gui_wm_container;
-extern bitmap_st *gui_wm_wallpaper;
 extern void gui_wm_toggle_window_active(window_st *w, int active);
 extern void gui_wm_raise_window(struct window *w);
 extern int gui_wm_free_slots(void);
 extern int gui_wm_add_window(struct window *w);
 extern void gui_wm_remove_window(struct window *w);
-extern int gui_wm_is_valid_pattern(bitmap_st *b);
-extern int gui_wm_is_valid_pixelart(bitmap_st *b);
-extern int gui_wm_is_valid_tile(bitmap_st *b);
-extern int gui_wm_is_valid_wallpaper(bitmap_st *b);
 extern void gui_wm_render_window_surface(window_st *window, rect_st desktop_reg);
 extern void gui_wm_render_desktop_region(rect_st rect, window_st *bottom_window);
 extern void gui_wm_render_window_region(window_st *window, rect_st window_reg);

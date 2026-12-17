@@ -181,8 +181,6 @@ typedef struct {
 } app_st;
 
 typedef struct {
-    int index;
-
     /* base */
     uint8_t widget_bg;
     uint8_t widget_fg;
@@ -195,8 +193,6 @@ typedef struct {
     uint8_t title_sel_fg;
     uint8_t alert_fg;
     uint8_t border;
-    uint8_t desktop;
-    uint8_t desktop_alt;
     uint8_t card_front_bg;
     uint8_t hover_bg;
     uint8_t press_bg;
@@ -204,7 +200,6 @@ typedef struct {
     uint8_t accent;
     uint8_t accent_fg;
     uint8_t icon_fg;
-    uint8_t gradient;
 
     /* derived */
     uint8_t card_back_bg_1;
@@ -228,15 +223,6 @@ typedef struct {
     uint8_t piano_key_sel;
 } gui_theme_st;
 
-enum {
-    GUI_THEME_DARK = 0,
-    GUI_THEME_LIGHT,
-    GUI_THEME_CLASSIC,
-    GUI_THEME_MONO,
-    GUI_THEME_NEON,
-    GUI_THEME_COUNT
-};
-
 #define COLOR_WIDGET_BG         gui_theme.widget_bg
 #define COLOR_WIDGET_FG         gui_theme.widget_fg
 #define COLOR_WIDGET_SEL_BG     gui_theme.widget_sel_bg
@@ -248,8 +234,6 @@ enum {
 #define COLOR_TITLE_SEL_FG      gui_theme.title_sel_fg
 #define COLOR_ALERT_FG          gui_theme.alert_fg
 #define COLOR_BORDER            gui_theme.border
-#define COLOR_DESKTOP           gui_theme.desktop
-#define COLOR_DESKTOP_ALT       gui_theme.desktop_alt
 #define COLOR_CARD_FRONT_BG     gui_theme.card_front_bg
 #define COLOR_HOVER_BG          gui_theme.hover_bg
 #define COLOR_PRESS_BG          gui_theme.press_bg
@@ -282,10 +266,11 @@ enum {
     TITLE_BAR_HEIGHT = 24,
     PANEL_HEIGHT = 24,
     STATUS_HEIGHT = 24,
-    PIXELART_SCALE = 10,
+    WALLPAPER_COLORS = 8,
     GUI_WINDOWS_MAX = 10,
 };
 
+#define GUI_VERSION "0.0.1b"
 #define GUI_CREDIT_NAME "Luna"
 #define GUI_CREDIT_ORIGINAL "luke8086"
 

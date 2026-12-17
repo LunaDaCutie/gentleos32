@@ -14,7 +14,8 @@ enum {
     CONTENT_WIDTH = 272,
 
     NAME_Y = TITLE_BAR_HEIGHT + 14,
-    AUTHOR_Y = NAME_Y + 24,
+    VERSION_Y = NAME_Y + 20,
+    AUTHOR_Y = VERSION_Y + 20,
     ORIGINAL_Y = AUTHOR_Y + 22,
     LICENSE_Y = ORIGINAL_Y + 14,
     SEPARATOR_Y = LICENSE_Y + 18,
@@ -106,6 +107,7 @@ draw_info(void)
     char buf[VALUE_LEN + 1];
 
     draw_centered(NAME_Y, font_8x16, "GentleOS/32", COLOR_ICON_FG);
+    draw_centered(VERSION_Y, font_8x8, "Version " GUI_VERSION, COLOR_WIDGET_FG);
     draw_centered(AUTHOR_Y, font_8x16, "by " GUI_CREDIT_NAME, COLOR_WIDGET_FG);
     draw_centered(ORIGINAL_Y, font_8x8, "Original version by " GUI_CREDIT_ORIGINAL,
         COLOR_WIDGET_FG);

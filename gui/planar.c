@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: planar.c - Support for VGA planar mode
@@ -80,66 +81,6 @@ gui_planar_draw_rect(rect_st rect, uint8_t color)
             }
 
             dst_row[r_byte] = (dst_row[r_byte] & ~r_mask) | (fill & r_mask);
-        }
-    }
-}
-
-global void
-gui_planar_draw_pattern_abs(rect_st dst_rect, bitmap_st *pattern, uint8_t c1, uint8_t c2)
-{
-    int plane, y, l_x, r_x, l_byte, r_byte, byte;
-    int pat_h, pat_bytes, pat_byte;
-    uint8_t mask, l_mask, r_mask, c1_mask, c2_mask;
-    uint8_t *dst_plane, *dst_row, val;
-    const uint8_t *pat_row;
-
-    /* Pattern bytes must align with plane bytes */
-    ASSERT(pattern->size.width % 8 == 0);
-
-    l_x = dst_rect.x;
-    r_x = dst_rect.x + dst_rect.width - 1;
-
-    if (r_x < l_x) {
-        return;
-    }
-
-    l_byte = l_x / 8;
-    r_byte = r_x / 8;
-
-    l_mask = 0xFF >> (l_x & 7);
-    r_mask = 0xFF << (7 - (r_x & 7));
-
-    pat_bytes = pattern->size.width / 8;
-    pat_h = pattern->size.height;
-
-    for (plane = 0; plane < 4; ++plane) {
-        c1_mask = ((c1 >> plane) & 1) ? 0xFF : 0x00;
-        c2_mask = ((c2 >> plane) & 1) ? 0xFF : 0x00;
-        dst_plane = gui_planar_pixels[plane];
-
-        for (y = dst_rect.y; y < dst_rect.y + dst_rect.height; ++y) {
-            pat_row = pattern->pixels + (y % pat_h) * pattern->pitch;
-            dst_row = dst_plane + y * FB_PITCH;
-
-            pat_byte = l_byte % pat_bytes;
-            val = (pat_row[pat_byte] & c1_mask) | (~pat_row[pat_byte] & c2_mask);
-            if (l_byte == r_byte) {
-                mask = l_mask & r_mask;
-                dst_row[l_byte] = (dst_row[l_byte] & ~mask) | (val & mask);
-                continue;
-            }
-            dst_row[l_byte] = (dst_row[l_byte] & ~l_mask) | (val & l_mask);
-
-            for (byte = l_byte + 1; byte < r_byte; ++byte) {
-                /* Avoid modulo in the hot path */
-                pat_byte = (pat_byte + 1 == pat_bytes) ? 0 : (pat_byte + 1);
-                val = (pat_row[pat_byte] & c1_mask) | (~pat_row[pat_byte] & c2_mask);
-                dst_row[byte] = val;
-            }
-
-            pat_byte = r_byte % pat_bytes;
-            val = (pat_row[pat_byte] & c1_mask) | (~pat_row[pat_byte] & c2_mask);
-            dst_row[r_byte] = (dst_row[r_byte] & ~r_mask) | (val & r_mask);
         }
     }
 }

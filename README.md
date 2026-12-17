@@ -5,7 +5,7 @@ built for tinkering with old hardware on the bare metal.
 
 You can find more information on its [website](https://luke8086.dev/gentleos/32).
 
-<img src="docs/desktop.png" width="400" alt="Desktop with Klondike, About and Pong windows"> <img src="docs/apps.png" width="400" alt="Desktop with the app menu open">
+<img src="docs/desktop.png" width="400" alt="Desktop with Klondike and About windows"> <img src="docs/apps.png" width="400" alt="Desktop with the app menu open"> <img src="docs/settings.png" width="400" alt="Settings with the Sunset wallpaper"> <img src="docs/blossom.png" width="400" alt="Settings with the Blossom wallpaper">
 
 ## Credits
 
@@ -33,18 +33,6 @@ The original version running on real hardware:
 - Assets in [vendor/int10h](vendor/int10h) have been extracted from the
   [The Ultimate Oldschool PC Font Pack](https://int10h.org/oldschool-pc-fonts/)
   and modified ([LICENSE](vendor/int10h/LICENSE.txt))
-
-- Assets in [vendor/anthicon](vendor/anthicon) have been obtained from
-  [Anthony's Icon Library](https://antofthy.gitlab.io/aicons/)
-  created by Anthony Thyssen ([README](vendor/anthicon/README.txt))
-
-- Assets in [vendor/squidfng](vendor/squidfng) have been originally created by
-  [Travis Beckham](https://everythingisabox.com/), obtained from
-  [Squidfingers](https://web.archive.org/web/20061023062010/http://www.squidfingers.com/)
-  and modified ([README](vendor/squidfng/README.txt))
-
-- Assets in [vendor/misc](vendor/misc) have been found online and modified
-  ([README](vendor/misc/README.txt))
 
 ## License
 

@@ -96,53 +96,6 @@ gui_fb_draw_rect(rect_st rect, uint8_t color, int mark_dirty)
 }
 
 global void
-gui_fb_draw_pattern(rect_st rect, bitmap_st *pattern, uint8_t c1, uint8_t c2)
-{
-    if (krn_system_info.fb_planar) {
-        gui_planar_draw_pattern_abs(rect, pattern, c1, c2);
-    } else {
-        gui_surface_draw_pattern_abs(&gui_fb_surface, rect, pattern, c1, c2);
-    }
-
-    gui_fb_mark_dirty(rect);
-}
-
-/* Draw a vertical gradient over the desktop by dithering two colors */
-global void
-gui_fb_draw_gradient(rect_st rect, uint8_t top, uint8_t bottom)
-{
-    static const uint8_t bayer[8][8] = {
-        {  0, 32,  8, 40,  2, 34, 10, 42 },
-        { 48, 16, 56, 24, 50, 18, 58, 26 },
-        { 12, 44,  4, 36, 14, 46,  6, 38 },
-        { 60, 28, 52, 20, 62, 30, 54, 22 },
-        {  3, 35, 11, 43,  1, 33,  9, 41 },
-        { 51, 19, 59, 27, 49, 17, 57, 25 },
-        { 15, 47,  7, 39, 13, 45,  5, 37 },
-        { 63, 31, 55, 23, 61, 29, 53, 21 },
-    };
-    uint8_t bits;
-    bitmap_st pattern = {
-        .size = { .width = 8, .height = 1 },
-        .bpp = 1,
-        .pitch = 1,
-        .pixels = &bits,
-    };
-    int x, y, level;
-
-    for (y = rect.y; y < rect.y + rect.height; ++y) {
-        level = (y - gui_wm_container.y) * 64 / gui_wm_container.height;
-        bits = 0;
-
-        for (x = 0; x < 8; ++x) {
-            bits = (bits << 1) | (bayer[y & 7][x] < level);
-        }
-
-        gui_fb_draw_pattern(gui_rect_make(rect.x, y, rect.width, 1), &pattern, bottom, top);
-    }
-}
-
-global void
 gui_fb_draw_surface(int dst_x, int dst_y, surface_st *src_sf, rect_st src_rect, int mark_dirty)
 {
     if (krn_system_info.fb_planar) {
@@ -157,95 +110,23 @@ gui_fb_draw_surface(int dst_x, int dst_y, surface_st *src_sf, rect_st src_rect, 
 }
 
 global void
-gui_fb_draw_tiles(rect_st rect, bitmap_st *bmp)
+gui_fb_draw_wallpaper(rect_st rect)
 {
-    surface_st surface;
-    rect_st bmp_rect;
-    int bmp_w = bmp->size.width;
-    int bmp_h = bmp->size.height;
-    int x, y;
+    static uint8_t pixels[256];
+    surface_st row = { .size = { .width = sizeof(pixels), .height = 1 },
+        .pitch = sizeof(pixels), .pixels = pixels };
+    rect_st c = gui_wm_container;
+    int x, y, count;
 
-    surface.size = bmp->size;
-    surface.pitch = bmp->pitch;
-    surface.pixels = (uint8_t *)bmp->pixels;
+    rect = gui_rect_clip(rect, c);
 
-    for (y = rect.y; y < rect.y + rect.height; y += bmp_rect.height) {
-        bmp_rect.y = y % bmp_h;
-        bmp_rect.height = MIN(bmp_h - bmp_rect.y, rect.y + rect.height - y);
+    for (y = rect.y; y < rect.y + rect.height; ++y) {
+        for (x = rect.x; x < rect.x + rect.width; x += count) {
+            count = MIN((int)sizeof(pixels), rect.x + rect.width - x);
 
-        for (x = rect.x; x < rect.x + rect.width; x += bmp_rect.width) {
-            bmp_rect.x = x % bmp_w;
-            bmp_rect.width = MIN(bmp_w - bmp_rect.x, rect.x + rect.width - x);
-
-            gui_fb_draw_surface(x, y, &surface, bmp_rect, 0);
+            gui_wallpaper_draw_row(pixels, x - c.x, y - c.y, count, c.size);
+            gui_fb_draw_surface(x, y, &row, gui_rect_make(0, 0, count, 1), 0);
         }
-    }
-
-    gui_fb_mark_dirty(rect);
-}
-
-global void
-gui_fb_draw_pixelart(rect_st rect, bitmap_st *bitmap)
-{
-    rect_st cell;
-    int row, first_row, last_row;
-    int col, first_col, last_col;
-    int y, row_h;
-
-    /* Draw grid lines in advance */
-    gui_fb_draw_rect(rect, 0, 0);
-
-    /* Iterate over all rows since they have different heights, but break early */
-    first_row = 0;
-    last_row = bitmap->size.height - 1;
-
-    /* Iterate only over relevant columns */
-    first_col = (rect.x - gui_wm_container.x) / PIXELART_SCALE;
-    first_col = MAX(first_col, 0);
-    last_col = (rect.x + rect.width - 1 - gui_wm_container.x) / PIXELART_SCALE;
-    last_col = MIN(last_col, bitmap->size.width - 1);
-
-    y = gui_wm_container.y;
-
-    for (row = first_row; row <= last_row; ++row) {
-        row_h = PIXELART_SCALE + (row == 0) + (row == last_row);
-
-        if (y >= rect.y + rect.height) {
-            break;
-        }
-
-        if (y + row_h <= rect.y) {
-            y += row_h;
-            continue;
-        }
-
-        cell.y = y;
-        cell.height = row_h;
-
-        /* Skip top grid line in all rows except first */
-        if (row > 0) {
-            ++cell.y;
-            --cell.height;
-        }
-
-        for (col = first_col; col <= last_col; ++col) {
-            cell.x = gui_wm_container.x + col * PIXELART_SCALE;
-            cell.width = PIXELART_SCALE;
-
-            /* Skip left grid line in all columns except first */
-            if (col > 0) {
-                ++cell.x;
-                --cell.width;
-            }
-
-            gui_fb_draw_rect(
-                gui_rect_clip(cell, rect),
-                bitmap->pixels[row * bitmap->pitch + col],
-                0
-            );
-        }
-
-        y += row_h;
     }
 
     gui_fb_mark_dirty(rect);

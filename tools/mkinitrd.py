@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 #
 # Copyright (c) 2026 luke8086
+# Modified by Luna, December 2026
 # Distributed under the terms of GPL-2 License.
 #
 # File: mkinitrd.py - Create initial RAM disk
@@ -22,15 +23,10 @@ import struct
 BUILTIN_FILES = [
     "assets/spk/mozturk.spk",
     "assets/spk/pgncpr24.spk",
-    "vendor/misc/Sunset.png",
-    "vendor/anthicon/Cyber Tiles.pbm",
 ]
 
 DEFAULT_FILES = [
     "assets/spk/*.spk",
-    "vendor/misc/Dachshund.png",
-    "vendor/misc/Beastie.png",
-    "vendor/misc/Turtle.png",
 ]
 
 MAGIC        = b"IRD1"

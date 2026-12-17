@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 #
 # Copyright (c) 2026 luke8086
+# Modified by Luna, December 2026
 # Distributed under the terms of GPL-2 License.
 #
 # File: mkdata.py - Convert bitmaps and fonts to hardcoded C data
@@ -58,7 +59,6 @@ PREFIXES = {
     "assets/sprites": "sprite_",
     "assets/mahjong": "sprite_mj_",
     "vendor/mona": "glyph_mn_",
-    "vendor/squidfng": "bitmap_pattern_sf_",
 }
 
 
@@ -119,7 +119,6 @@ def process_bitmaps():
         + glob.glob("assets/sprites/*.pbm")
         + glob.glob("vendor/icons8/*.pbm")
         + glob.glob("vendor/mona/*.pbm")
-        + glob.glob("vendor/squidfng/*.pbm")
     )
 
     return "\n".join(process_pbm(f) for f in pbm_files)

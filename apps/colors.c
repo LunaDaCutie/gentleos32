@@ -85,9 +85,8 @@ draw_color_button(widget_st *widget)
     rect_st rect = widget->rect;
 
     if (widget == a->active_color_button) {
-        gui_surface_draw_rect(widget->window->surface, rect, COLOR_BORDER);
-        gui_surface_draw_rect(widget->window->surface, gui_rect_shrink(rect, 1),
-            widget->tag2);
+        gui_surface_draw_rect(widget->window->surface,
+            gui_surface_draw_selection(widget->window->surface, rect), widget->tag2);
     } else {
         gui_surface_draw_rect(widget->window->surface, rect, widget->tag2);
     }

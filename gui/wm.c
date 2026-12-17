@@ -18,8 +18,6 @@ static window_st *gui_wm_panel_window = NULL;
 static window_st *gui_wm_status_window = NULL;
 static window_st *gui_wm_windows[WINDOWS_COUNT_MAX];
 
-global bitmap_st *gui_wm_wallpaper = NULL;
-
 static widget_st *gui_wm_hovered_widget = NULL;
 
 /* Horizontal distance of the rounded window edge for the outermost rows */
@@ -163,50 +161,11 @@ gui_wm_remove_window(struct window *w)
     gui_panel_update();
 }
 
-global int
-gui_wm_is_valid_pattern(bitmap_st *b)
-{
-    return b->bpp == 1 && b->size.width % 8 == 0;
-}
-
-global int
-gui_wm_is_valid_pixelart(bitmap_st *b)
-{
-    return b->bpp == 8 && b->size.width == 64 && b->size.height == 43;
-}
-
-global int
-gui_wm_is_valid_tile(bitmap_st *b)
-{
-    return b->bpp == 8 && b->size.width > 0 && b->size.height > 0;
-}
-
-global int
-gui_wm_is_valid_wallpaper(bitmap_st *b)
-{
-    return 0
-        || gui_wm_is_valid_pattern(b)
-        || gui_wm_is_valid_pixelart(b)
-        || gui_wm_is_valid_tile(b);
-}
-
 static void
 gui_wm_render_wallpaper(rect_st rect)
 {
     gui_fb_draw_start();
-
-    if (!gui_wm_wallpaper && gui_theme.gradient) {
-        gui_fb_draw_gradient(rect, COLOR_DESKTOP, COLOR_DESKTOP_ALT);
-    } else if (!gui_wm_wallpaper) {
-        gui_fb_draw_rect(rect, COLOR_DESKTOP, 1);
-    } else if (gui_wm_is_valid_pattern(gui_wm_wallpaper)) {
-        gui_fb_draw_pattern(rect, gui_wm_wallpaper, COLOR_DESKTOP_ALT, COLOR_DESKTOP);
-    } else if (gui_wm_is_valid_pixelart(gui_wm_wallpaper)) {
-        gui_fb_draw_pixelart(rect, gui_wm_wallpaper);
-    } else if (gui_wm_is_valid_tile(gui_wm_wallpaper)) {
-        gui_fb_draw_tiles(rect, gui_wm_wallpaper);
-    }
-
+    gui_fb_draw_wallpaper(rect);
     gui_fb_draw_end();
 }
 

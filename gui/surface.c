@@ -244,25 +244,6 @@ gui_surface_draw_bitmap_centered(surface_st *surface, rect_st rect, bitmap_st *b
     gui_surface_draw_bitmap(surface, x, y, bitmap, fill);
 }
 
-/* Draw pattern in specified region relative to surface origin */
-global void
-gui_surface_draw_pattern_abs(surface_st *surface, rect_st reg,
-    bitmap_st *b, uint8_t col1, uint8_t col2)
-{
-    for (uint16_t y = reg.y; y < reg.y + reg.height; y++) {
-        for (uint16_t x = reg.x; x < reg.x + reg.width; x++) {
-            int tile_x = x % b->size.width;
-            int tile_y = y % b->size.height;
-            int byte_no = tile_y * b->pitch + tile_x / 8;
-            int bit_no = 7 - (tile_x % 8);
-            int src_bit = (b->pixels[byte_no] >> bit_no) & 1;
-            size_t dst_pixel_no = y * surface->pitch + x;
-
-            surface->pixels[dst_pixel_no] = src_bit ? col1 : col2;
-        }
-    }
-}
-
 /* Draw pattern in specified region relative to this region */
 global void
 gui_surface_draw_pattern_rel(surface_st *surface, rect_st reg,
@@ -316,4 +297,15 @@ gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t fill, int bo
             gui_surface_draw_h_seg(surface, x + width - 1, r.y + i, 1, border);
         }
     }
+}
+
+/* Draw a frame visible on any color, and return the area left inside it */
+global rect_st
+gui_surface_draw_selection(surface_st *surface, rect_st rect)
+{
+    gui_surface_draw_rect(surface, rect, COLOR_WIDGET_FG);
+    rect = gui_rect_shrink(rect, 2);
+    gui_surface_draw_rect(surface, rect, COLOR_WIDGET_BG);
+
+    return gui_rect_shrink(rect, 1);
 }
