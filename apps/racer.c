@@ -520,12 +520,9 @@ add_blocks(void)
         free_lane = (int)(next_random() % 3);
         lanes = (a->pos > 60000 && (next_random() & 3) == 0) ? 2 : 1;
 
-        for (lane = 0; lane < 3 && lanes > 0; ++lane) {
+        /* Block 1 or 2 lanes, never the free one */
+        for (lane = 0; lane < lanes; ++lane) {
             int l = (free_lane + 1 + lane) % 3;
-
-            if (lanes == 1 && lane == 1) {
-                break;
-            }
 
             for (i = 0; i < BLOCK_COUNT; ++i) {
                 if (!a->blocks[i].active) {
@@ -537,7 +534,7 @@ add_blocks(void)
             }
         }
 
-        gap = MAX(3500, 9000 - (int)(a->pos / 100));
+        gap = MAX(4500, 9000 - (int)(a->pos / 100));
         a->next_block_z += (uint32_t)(gap + (int)(next_random() % 2000));
     }
 }
