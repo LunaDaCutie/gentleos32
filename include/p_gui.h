@@ -23,6 +23,7 @@ extern void gui_fb_draw_surface(int dst_x, int dst_y, surface_st *src_sf, rect_s
 extern void gui_fb_draw_wallpaper(rect_st rect);
 extern void gui_fb_draw_outline(rect_st rect);
 extern void gui_fb_flush(void);
+extern void gui_fb_present(rect_st rect);
 extern void gui_fb_init(void);
 /* gui/grid.c */
 extern rect_st gui_grid_rect(grid_st *grid);
@@ -81,6 +82,8 @@ extern rect_st gui_rect_enclose(rect_st a, rect_st b);
 extern rect_st gui_rect_clip(rect_st r, rect_st clipper);
 extern void gui_rect_translate_diff(rect_st r1, rect_st r2, rect_st *hdiff, rect_st *vdiff);
 extern const char *gui_rect_format(rect_st r);
+/* gui/splash.c */
+extern void gui_splash(void);
 /* gui/status.c */
 extern void gui_status_set(const char *fmt, ...);
 extern void gui_status_set_error(int err);

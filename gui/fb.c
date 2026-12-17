@@ -173,6 +173,23 @@ gui_fb_flush(void)
     gui_drag_draw_outline();
 }
 
+/* Copy a part of the back buffer to the screen, without the pointer */
+global void
+gui_fb_present(rect_st rect)
+{
+    rect = gui_rect_clip(rect, gui_fb_screen_rect);
+
+    if (gui_rect_is_empty(rect)) {
+        return;
+    }
+
+    if (krn_system_info.fb_planar) {
+        gui_planar_flush(rect);
+    } else {
+        gui_surface_copy(gui_fb_vram_surface, rect.x, rect.y, &gui_fb_surface, rect);
+    }
+}
+
 global void
 gui_fb_init(void)
 {

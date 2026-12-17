@@ -7,6 +7,13 @@ You can find more information on its [website](https://luke8086.dev/gentleos/32)
 
 <img src="docs/desktop.png" width="400" alt="Desktop with Klondike and About windows"> <img src="docs/apps.png" width="400" alt="Desktop with the app menu open">
 
+## Boot screen
+
+GentleOS/32 starts with an animated rainbow version of the logo, which plays
+for 15 seconds. Press **Esc** to skip it.
+
+<img src="docs/boot.png" width="400" alt="Boot screen with the rainbow logo">
+
 ## Wallpapers
 
 Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpaper**.
