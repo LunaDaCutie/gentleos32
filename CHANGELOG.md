@@ -2,6 +2,16 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## 0.0.1ca - 2026-12-17
+
+### Added
+
+- Racer game, on the road of the Road demo. Steer between the 3 lanes,
+  speed up and brake, and avoid the road blocks. You have 3 lives, the
+  bends push the car outwards, the grass slows it down, and the road gets
+  faster and busier the farther you get. The best score is kept until
+  the game is closed
+
 ## 0.0.1c - 2026-12-17
 
 ### Added

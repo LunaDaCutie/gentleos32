@@ -34,6 +34,8 @@ extern app_st app_pairs;
 extern app_st app_player;
 /* apps/pong.c */
 extern app_st app_pong;
+/* apps/racer.c */
+extern app_st app_racer;
 /* apps/snake.c */
 extern app_st app_snake;
 /* apps/sounds.c */

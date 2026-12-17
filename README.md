@@ -32,6 +32,14 @@ the arrow keys, and press **D** for low detail on slow machines.
 | <img src="docs/demo-plasma.png" width="400" alt="Plasma demo"><br>Plasma | <img src="docs/demo-fire.png" width="400" alt="Fire demo"><br>Fire |
 | <img src="docs/demo-starfield.png" width="400" alt="Starfield demo"><br>Starfield | <img src="docs/demo-rotozoom.png" width="400" alt="Rotozoom demo"><br>Rotozoom |
 
+## Racer
+
+A racing game on the road of the Road demo. Steer with the arrow keys, hold
+up to speed up, and avoid the road blocks. You have 3 lives, and the road
+gets faster and busier the farther you get.
+
+<img src="docs/racer.png" width="400" alt="Racer game">
+
 ## Credits
 
 - This modified version is made by **Luna**
