@@ -85,4 +85,9 @@ extern int rust_notepad_row_of(int pos);
 extern int rust_notepad_row_start(int row);
 extern int rust_notepad_row_end(int row);
 
+extern void rust_pong_reset(void);
+extern int rust_pong_step(int key_up, int key_down);
+extern int rust_pong_pos(int what);
+extern int rust_pong_score(int who);
+
 #endif

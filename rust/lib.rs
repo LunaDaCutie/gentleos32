@@ -18,6 +18,7 @@ mod mines;
 mod notepad;
 mod os;
 mod pairs;
+mod pong;
 mod snake;
 mod tetris;
 

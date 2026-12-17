@@ -15,9 +15,14 @@ Changes made in Luna's version of GentleOS/32.
 
 ### Changed
 
-- Calculator: Its math is now written in Rust (`rust/calc.rs`). It works
-  the same as before: whole numbers, = repeats the last operation, and
-  ERR on a division by zero or a number too big to hold
+- The rules of most apps are now written in Rust, in `rust/`, while C
+  still draws their windows. They play the same as before:
+  - Calculator: its math, with ERR when a number gets too big
+  - 2048, Snake, Tetris, Mines, Pairs and Blackjack: the game rules
+  - Pong: the ball, the paddles and the computer player
+  - Notepad: the text and its editing
+- Blackjack: Wins and losses now count over the whole session, instead
+  of starting again each time the window opens
 
 ## 0.0.1e - 2026-12-17
 
