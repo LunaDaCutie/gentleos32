@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: settings.c - Settings app
@@ -127,7 +128,9 @@ static bitmap_st *patterns[] = {
 };
 
 static const char *theme_names[THEME_COUNT] = {
-    "Default",
+    "Dark",
+    "Light",
+    "Classic",
     "Mono",
     "Neon",
 };
@@ -562,6 +565,7 @@ init_app(void)
 }
 
 global app_st app_settings = {
+    .name = "Settings",
     .icon = &icon_settings,
     .init = init_app,
 };

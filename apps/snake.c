@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: snake.c - Snake game
@@ -383,6 +384,7 @@ init_app(void)
 }
 
 global app_st app_snake = {
+    .name = "Snake",
     .icon = &icon_snake,
     .init = init_app,
 };

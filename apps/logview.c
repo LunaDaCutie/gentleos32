@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: logview.c - Debug log viewer app
@@ -138,5 +139,6 @@ init_app(void)
 }
 
 global app_st app_logview = {
+    .name = "Log Viewer",
     .init = init_app,
 };

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: surface.c - Surface drawing routines
@@ -277,6 +278,42 @@ gui_surface_draw_pattern_rel(surface_st *surface, rect_st reg,
             size_t dst_pixel_no = (reg.y + dy) * surface->pitch + (reg.x + dx);
 
             surface->pixels[dst_pixel_no] = src_bit ? col1 : col2;
+        }
+    }
+}
+
+/*
+ * Draw a filled rectangle with slightly rounded corners and optional border.
+ * The pixels outside of the corners are left untouched.
+ */
+global void
+gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t fill, int border)
+{
+    static const uint8_t insets[] = { 2, 1 };
+    const int count = sizeof(insets) / sizeof(insets[0]);
+    int i, edge, inset, x, width;
+
+    if (r.width < 2 * count || r.height < 2 * count) {
+        gui_surface_draw_rect(surface, r, fill);
+        return;
+    }
+
+    for (i = 0; i < r.height; ++i) {
+        edge = MIN(i, r.height - 1 - i);
+        inset = edge < count ? insets[edge] : 0;
+        x = r.x + inset;
+        width = r.width - 2 * inset;
+
+        if (border >= 0 && edge == 0) {
+            gui_surface_draw_h_seg(surface, x, r.y + i, width, border);
+            continue;
+        }
+
+        gui_surface_draw_h_seg(surface, x, r.y + i, width, fill);
+
+        if (border >= 0) {
+            gui_surface_draw_h_seg(surface, x, r.y + i, 1, border);
+            gui_surface_draw_h_seg(surface, x + width - 1, r.y + i, 1, border);
         }
     }
 }

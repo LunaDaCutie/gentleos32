@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: close_button.c - Window close button widget
@@ -7,15 +8,19 @@
 
 #include <gui.h>
 
+enum {
+    CROSS_SIZE = 8,
+};
+
 static void
 gui_close_button_draw(widget_st *widget)
 {
     window_st *win = widget->window;
     rect_st rect = widget->rect;
     int is_pressed = (widget == widget->window->pressed_widget) || widget->active;
-    int bg_col, fg_col;
+    int bg_col, fg_col, i, x, y;
 
-    if (is_pressed) {
+    if (is_pressed || widget->hovered) {
         bg_col = COLOR_TITLE_SEL_BG;
         fg_col = COLOR_TITLE_SEL_FG;
     } else if (win->active) {
@@ -23,25 +28,23 @@ gui_close_button_draw(widget_st *widget)
         fg_col = COLOR_TITLE_ACT_FG;
     } else {
         bg_col = COLOR_WIDGET_BG;
-        fg_col = COLOR_WIDGET_FG;
+        fg_col = COLOR_TITLE_INACT_FG;
     }
 
-    rect_st bar_rect = gui_rect_center((rect_st) {
-        .width = TITLE_BAR_HEIGHT - 14,
-        .height = 2,
-    }, widget->rect);
-
-    gui_surface_draw_border(win->surface, rect, COLOR_BORDER);
-
-    if (win->active && !is_pressed) {
-        rect = gui_rect_shrink(rect, 1);
-        gui_surface_draw_border(win->surface, rect, COLOR_TITLE_ACT_INNER_BORDER);
-    }
-
-    rect = gui_rect_shrink(rect, 1);
     gui_surface_draw_rect(win->surface, rect, bg_col);
+    gui_surface_draw_h_seg(win->surface, rect.x, rect.y, rect.width, COLOR_BORDER);
+    gui_surface_draw_h_seg(win->surface, rect.x, rect.y + rect.height - 1, rect.width,
+        COLOR_BORDER);
+    gui_surface_draw_v_seg(win->surface, rect.x + rect.width - 1, rect.y, rect.height,
+        COLOR_BORDER);
 
-    gui_surface_draw_rect(win->surface, bar_rect, fg_col);
+    x = rect.x + (rect.width - CROSS_SIZE - 1) / 2;
+    y = rect.y + (rect.height - CROSS_SIZE) / 2;
+
+    for (i = 0; i < CROSS_SIZE; ++i) {
+        gui_surface_draw_h_seg(win->surface, x + i, y + i, 2, fg_col);
+        gui_surface_draw_h_seg(win->surface, x + CROSS_SIZE - 1 - i, y + i, 2, fg_col);
+    }
 
     gui_wm_render_window_region(widget->window, widget->rect);
 }

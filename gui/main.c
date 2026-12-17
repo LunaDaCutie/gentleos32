@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: gui.c - GUI main function
@@ -128,7 +129,7 @@ gui_main(void)
     gui_fb_init();
     gui_planar_init();
     gui_pointer_init();
-    gui_theme_set(GUI_THEME_DEFAULT);
+    gui_theme_set(GUI_THEME_DARK);
     gui_wm_init();
     gui_fb_flush();
 
@@ -167,6 +168,8 @@ gui_main(void)
 
             if (pressed_window) {
                 gui_window_on_pointer_move(pressed_window, event);
+            } else {
+                gui_wm_update_hover(event.pointer_x, event.pointer_y);
             }
         } else if (event.type == EVENT_POINTER_UP) {
             gui_pointer_move(event.pointer_x, event.pointer_y);
@@ -176,6 +179,7 @@ gui_main(void)
             }
 
             pressed_window = NULL;
+            gui_wm_update_hover(event.pointer_x, event.pointer_y);
         } else if (event.type == EVENT_POINTER_ALT) {
             gui_pointer_move(event.pointer_x, event.pointer_y);
 

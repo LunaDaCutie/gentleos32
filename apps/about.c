@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: about.c - System info app
@@ -8,34 +9,30 @@
 #include <gui.h>
 
 enum {
-    LINE_SYSTEM,
-    LINE_SEP,
-    LINE_DISPLAY,
+    PADDING = 16,
+    CONTENT_X = PADDING,
+    CONTENT_WIDTH = 272,
+
+    NAME_Y = TITLE_BAR_HEIGHT + 14,
+    AUTHOR_Y = NAME_Y + 24,
+    ORIGINAL_Y = AUTHOR_Y + 22,
+    LICENSE_Y = ORIGINAL_Y + 14,
+    SEPARATOR_Y = LICENSE_Y + 18,
+
+    LINE_DISPLAY = 0,
     LINE_CPU_USAGE,
     LINE_MEM_TOTAL,
     LINE_MEM_USED,
     LINE_MEM_AVAIL,
     LINE_COUNT,
-};
 
-enum {
-    GRID_CELL_WIDTH = 7,
-    GRID_CELL_HEIGHT = 15,
-    GRID_ROWS = LINE_COUNT,
-    GRID_COLS = 24,
-    GRID_CELLS_COUNT = (GRID_ROWS * GRID_COLS),
-    GRID_BORDER = 1,
-    GRID_WIDTH = GRID_WIDTH_SPACED(GRID_CELL_WIDTH, GRID_COLS, GRID_BORDER),
-    GRID_HEIGHT = GRID_HEIGHT_SPACED(GRID_CELL_HEIGHT, GRID_ROWS, GRID_BORDER) + 7,
-    GRID_X = 0,
-    GRID_Y = TITLE_BAR_HEIGHT + 14,
+    LINES_Y = SEPARATOR_Y + 12,
+    LINE_HEIGHT = 15,
+    VALUE_X = CONTENT_X + 12 * 8,
+    VALUE_LEN = 16,
 
-    WINDOW_WIDTH = GRID_X + GRID_WIDTH,
-    WINDOW_HEIGHT = GRID_Y + GRID_HEIGHT + 1,
-
-    LABEL_COL = 2,
-    VALUE_COL = 11,
-    VALUE_LEN = GRID_COLS - VALUE_COL - 2,
+    WINDOW_WIDTH = CONTENT_WIDTH + 2 * PADDING,
+    WINDOW_HEIGHT = LINES_Y + LINE_COUNT * LINE_HEIGHT + 8,
 
     REFRESH_TICKS = TICK_FREQUENCY, /* 1s */
 };
@@ -48,80 +45,87 @@ typedef struct {
     widget_st title_bar;
     widget_st close_button;
     widget_st *widgets[2];
-
-    grid_st grid;
 } app_state_st;
 
 static app_state_st *app_state = NULL;
 
 static void
-draw_text(int col, int row, const char *text)
+draw_label(int line, const char *text)
+{
+    gui_surface_draw_str_at(app_state->window.surface, CONTENT_X, LINES_Y + line * LINE_HEIGHT,
+        font_8x8, text, COLOR_WIDGET_FG, COLOR_WIDGET_BG);
+}
+
+static void
+draw_value(int line, const char *text)
 {
     app_state_st *a = app_state;
+    rect_st r = gui_rect_make(VALUE_X, LINES_Y + line * LINE_HEIGHT, VALUE_LEN * 8, 8);
 
-    if (row >= GRID_COLS) {
-        return;
-    }
-
-    rect_st r = gui_grid_cell_rect(&a->grid, col, row);
-    r.width = strlen(text) * 8;
-
-    gui_surface_draw_str_at(a->window.surface, r.x, r.y, font_8x8,
-        text, COLOR_WIDGET_FG, COLOR_WIDGET_BG);
+    gui_surface_draw_rect(a->window.surface, r, COLOR_WIDGET_BG);
+    gui_surface_draw_str_cl(a->window.surface, r, 0, font_8x8, text,
+        COLOR_WIDGET_FG, COLOR_WIDGET_BG);
 
     gui_wm_render_window_region(&a->window, r);
 }
 
 static void
-draw_cpu_usage(void)
+draw_mem_value(int line, uint32_t bytes)
 {
-    static char buf[8];
+    char buf[VALUE_LEN + 1];
 
-    snprintf(buf, sizeof(buf), "%u%%   ", krn_timer_get_cpu_usage());
-    draw_text(VALUE_COL, LINE_CPU_USAGE, buf);
+    snprintf(buf, sizeof(buf), "%u KB", bytes >> 10);
+    draw_value(line, buf);
 }
 
 static void
-draw_mem_usage(void)
+draw_usage(void)
 {
-    static char buf[VALUE_LEN + 1];
+    char buf[VALUE_LEN + 1];
 
-    snprintf(buf, sizeof(buf), "%u KB   ", krn_system_get_used_mem() >> 10);
-    draw_text(VALUE_COL, LINE_MEM_USED, buf);
+    snprintf(buf, sizeof(buf), "%u%%", krn_timer_get_cpu_usage());
+    draw_value(LINE_CPU_USAGE, buf);
 
-    snprintf(buf, sizeof(buf), "%u KB   ", krn_system_get_avail_mem() >> 10);
-    draw_text(VALUE_COL, LINE_MEM_AVAIL, buf);
+    draw_mem_value(LINE_MEM_USED, krn_system_get_used_mem());
+    draw_mem_value(LINE_MEM_AVAIL, krn_system_get_avail_mem());
+}
+
+static void
+draw_centered(int y, font_st *font, const char *text, uint8_t fg)
+{
+    gui_surface_draw_str_cc(app_state->window.surface,
+        gui_rect_make(CONTENT_X, y, CONTENT_WIDTH, font->size.height),
+        font, text, fg, COLOR_WIDGET_BG);
 }
 
 static void
 draw_info(void)
 {
     app_state_st *a = app_state;
-
     system_info_st *si = &krn_system_info;
-    rect_st r = gui_grid_rect(&a->grid);
-    static char buf[VALUE_LEN + 1];
+    char buf[VALUE_LEN + 1];
 
-    draw_text(LABEL_COL, LINE_SYSTEM, "System:");
-    draw_text(VALUE_COL, LINE_SYSTEM, "GentleOS/32");
-    draw_text(LABEL_COL, LINE_SEP,    "--------------------");
+    draw_centered(NAME_Y, font_8x16, "GentleOS/32", COLOR_ICON_FG);
+    draw_centered(AUTHOR_Y, font_8x16, "by " GUI_CREDIT_NAME, COLOR_WIDGET_FG);
+    draw_centered(ORIGINAL_Y, font_8x8, "Original version by " GUI_CREDIT_ORIGINAL,
+        COLOR_WIDGET_FG);
+    draw_centered(LICENSE_Y, font_8x8, "Free software, GPLv2 license", COLOR_WIDGET_FG);
+
+    gui_surface_draw_h_seg(a->window.surface, CONTENT_X, SEPARATOR_Y, CONTENT_WIDTH,
+        COLOR_BORDER);
+
+    draw_label(LINE_DISPLAY, "Display");
+    draw_label(LINE_CPU_USAGE, "CPU");
+    draw_label(LINE_MEM_TOTAL, "Memory");
+    draw_label(LINE_MEM_USED, "Used");
+    draw_label(LINE_MEM_AVAIL, "Available");
 
     snprintf(buf, sizeof(buf), "%dx%dx%d", si->fb_width, si->fb_height, 1 << si->fb_bpp);
-    draw_text(LABEL_COL, LINE_DISPLAY, "Display:");
-    draw_text(VALUE_COL, LINE_DISPLAY, buf);
+    draw_value(LINE_DISPLAY, buf);
+    draw_mem_value(LINE_MEM_TOTAL, krn_system_get_total_mem());
+    draw_usage();
 
-    draw_text(LABEL_COL, LINE_CPU_USAGE, "CPU:");
-    draw_cpu_usage();
-
-    snprintf(buf, sizeof(buf), "%u KB", krn_system_get_total_mem() >> 10);
-    draw_text(LABEL_COL, LINE_MEM_TOTAL, "Mem:");
-    draw_text(VALUE_COL, LINE_MEM_TOTAL, buf);
-
-    draw_text(LABEL_COL, LINE_MEM_USED, "Used:");
-    draw_text(LABEL_COL, LINE_MEM_AVAIL, "Avail:");
-    draw_mem_usage();
-
-    gui_wm_render_window_region(&a->window, r);
+    gui_wm_render_window_region(&a->window, gui_window_area(&a->window));
 }
 
 static void
@@ -140,8 +144,7 @@ on_tick(window_st *window)
     }
 
     count = 0;
-    draw_cpu_usage();
-    draw_mem_usage();
+    draw_usage();
 }
 
 static void
@@ -182,20 +185,6 @@ init_window(void)
     gui_window_init_frame(&a->window, &a->title_bar, &a->close_button);
 }
 
-static void
-init_grid(void)
-{
-    app_state_st *a = app_state;
-
-    a->grid.cell_width = GRID_CELL_WIDTH;
-    a->grid.cell_height = GRID_CELL_HEIGHT;
-    a->grid.cols = GRID_COLS;
-    a->grid.rows = GRID_ROWS;
-    a->grid.border = GRID_BORDER;
-    a->grid.x = GRID_X;
-    a->grid.y = GRID_Y;
-}
-
 static int
 init_app(void)
 {
@@ -208,7 +197,6 @@ init_app(void)
     }
 
     init_window();
-    init_grid();
 
     app_about.main_window = &app_state->window;
 
@@ -216,6 +204,7 @@ init_app(void)
 }
 
 global app_st app_about = {
+    .name = "About",
     .icon = &icon_about,
     .init = init_app,
 };

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: mahjong.c - Mahjong game
@@ -650,6 +651,7 @@ init_app(void)
 }
 
 global app_st app_mahjong = {
+    .name = "Mahjong",
     .icon = &glyph_mn_central_icon,
     .init = init_app,
 };

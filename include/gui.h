@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: gui.h - GUI API
@@ -86,6 +87,8 @@ struct widget {
     int press_sticky;
     int hidden;
     int hide_border;
+    int hoverable;
+    int hovered;
 
     void (*draw)(widget_st *);
     void (*on_pointer_down)(widget_st *, event_st event, point_st pos);
@@ -171,6 +174,7 @@ struct progress_bar {
 };
 
 typedef struct {
+    const char *name;
     bitmap_st *icon;
     window_st *main_window;
     int (*init)(void);
@@ -186,7 +190,7 @@ typedef struct {
     uint8_t widget_sel_fg;
     uint8_t title_act_bg;
     uint8_t title_act_fg;
-    uint8_t title_act_inner_border;
+    uint8_t title_inact_fg;
     uint8_t title_sel_bg;
     uint8_t title_sel_fg;
     uint8_t alert_fg;
@@ -194,6 +198,13 @@ typedef struct {
     uint8_t desktop;
     uint8_t desktop_alt;
     uint8_t card_front_bg;
+    uint8_t hover_bg;
+    uint8_t press_bg;
+    uint8_t press_fg;
+    uint8_t accent;
+    uint8_t accent_fg;
+    uint8_t icon_fg;
+    uint8_t gradient;
 
     /* derived */
     uint8_t card_back_bg_1;
@@ -218,7 +229,9 @@ typedef struct {
 } gui_theme_st;
 
 enum {
-    GUI_THEME_DEFAULT = 0,
+    GUI_THEME_DARK = 0,
+    GUI_THEME_LIGHT,
+    GUI_THEME_CLASSIC,
     GUI_THEME_MONO,
     GUI_THEME_NEON,
     GUI_THEME_COUNT
@@ -230,7 +243,7 @@ enum {
 #define COLOR_WIDGET_SEL_FG     gui_theme.widget_sel_fg
 #define COLOR_TITLE_ACT_BG      gui_theme.title_act_bg
 #define COLOR_TITLE_ACT_FG      gui_theme.title_act_fg
-#define COLOR_TITLE_ACT_INNER_BORDER gui_theme.title_act_inner_border
+#define COLOR_TITLE_INACT_FG    gui_theme.title_inact_fg
 #define COLOR_TITLE_SEL_BG      gui_theme.title_sel_bg
 #define COLOR_TITLE_SEL_FG      gui_theme.title_sel_fg
 #define COLOR_ALERT_FG          gui_theme.alert_fg
@@ -238,6 +251,12 @@ enum {
 #define COLOR_DESKTOP           gui_theme.desktop
 #define COLOR_DESKTOP_ALT       gui_theme.desktop_alt
 #define COLOR_CARD_FRONT_BG     gui_theme.card_front_bg
+#define COLOR_HOVER_BG          gui_theme.hover_bg
+#define COLOR_PRESS_BG          gui_theme.press_bg
+#define COLOR_PRESS_FG          gui_theme.press_fg
+#define COLOR_ACCENT            gui_theme.accent
+#define COLOR_ACCENT_FG         gui_theme.accent_fg
+#define COLOR_ICON_FG           gui_theme.icon_fg
 
 #define COLOR_CARD_BACK_BG_1    gui_theme.card_back_bg_1
 #define COLOR_CARD_BACK_BG_2    gui_theme.card_back_bg_2
@@ -264,7 +283,11 @@ enum {
     PANEL_HEIGHT = 24,
     STATUS_HEIGHT = 24,
     PIXELART_SCALE = 10,
+    GUI_WINDOWS_MAX = 10,
 };
+
+#define GUI_CREDIT_NAME "Luna"
+#define GUI_CREDIT_ORIGINAL "luke8086"
 
 #define GRID_WIDTH_SPACED(cell_width, cols, border) \
     ((cell_width) * (cols) + (cols) - 1 + 2 * (border))

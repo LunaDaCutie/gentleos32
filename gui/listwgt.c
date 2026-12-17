@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: listwgt.c - Paginated list widget
@@ -60,8 +61,8 @@ gui_list_widget_draw_cell(list_widget_st *list, int index, rect_st rect)
     surface_st *surface = list->widget.window->surface;
     font_st *font = list->widget.font ? list->widget.font : font_8x8;
     int is_sel = (index == list->cur_index);
-    uint8_t fg = is_sel ? COLOR_WIDGET_SEL_FG : COLOR_WIDGET_FG;
-    uint8_t bg = is_sel ? COLOR_WIDGET_SEL_BG : COLOR_WIDGET_BG;
+    uint8_t fg = is_sel ? COLOR_PRESS_FG : COLOR_WIDGET_FG;
+    uint8_t bg = is_sel ? COLOR_PRESS_BG : COLOR_WIDGET_BG;
     const char *label = list->get_label ? list->get_label(list, index) : NULL;
     const char *right_label = list->get_right_label ? list->get_right_label(list, index) : NULL;
 

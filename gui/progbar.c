@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: progbar.c - Progress bar widget
@@ -55,7 +56,7 @@ gui_progress_bar_update_fill(progress_bar_st *bar)
     strip.width = MAX(width, prev) - MIN(width, prev);
 
     gui_surface_draw_rect(bar->widget.window->surface, strip,
-        width > prev ? COLOR_BORDER : COLOR_WIDGET_BG);
+        width > prev ? COLOR_PRESS_BG : COLOR_WIDGET_BG);
 
     gui_wm_render_window_region(bar->widget.window, strip);
 
@@ -83,7 +84,7 @@ gui_progress_bar_draw(widget_st *widget)
     rest.width = inner.width - fill.width;
 
     gui_surface_draw_border(surface, widget->rect, COLOR_BORDER);
-    gui_surface_draw_rect(surface, fill, COLOR_BORDER);
+    gui_surface_draw_rect(surface, fill, COLOR_PRESS_BG);
     gui_surface_draw_rect(surface, rest, COLOR_WIDGET_BG);
 
     gui_wm_render_window_region(window, widget->rect);

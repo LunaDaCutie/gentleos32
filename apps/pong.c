@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 luke8086
+ * Copyright (c) 2026 Luna
  * Distributed under the terms of GPL-2 License
  *
  * File: pong.c - Pong game
@@ -156,7 +156,8 @@ draw_objects(void)
 
     for (y = NET_DASH / 2; y < COURT_HEIGHT; y += NET_DASH * 2) {
         gui_surface_draw_rect(surface,
-            gui_rect_make(COURT_X + NET_X, COURT_Y + y, NET_WIDTH, NET_DASH),
+            gui_rect_make(COURT_X + NET_X, COURT_Y + y, NET_WIDTH,
+                MIN(NET_DASH, COURT_HEIGHT - y)),
             COLOR_BORDER);
     }
 
@@ -506,6 +507,7 @@ init_app(void)
 }
 
 global app_st app_pong = {
+    .name = "Pong",
     .icon = &icon_pong,
     .init = init_app,
 };

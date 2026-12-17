@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: klondike.c - Klondike solitaire
@@ -678,6 +679,7 @@ init_app(void)
 }
 
 global app_st app_klondike = {
+    .name = "Klondike",
     .icon = &icon_klondike,
     .init = init_app,
 };

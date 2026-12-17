@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: tetris.c - Tetris game
@@ -455,6 +456,7 @@ init_app(void)
 }
 
 global app_st app_tetris = {
+    .name = "Tetris",
     .icon = &icon_tetris,
     .init = init_app,
 };

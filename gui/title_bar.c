@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: title_bar.c - Window title bar
@@ -31,21 +32,18 @@ gui_title_bar_draw(widget_st *widget)
 {
     window_st *win = widget->window;
     rect_st rect = widget->rect;
-    int fg_color = win->active ? COLOR_TITLE_ACT_FG : COLOR_WIDGET_FG;
+    int fg_color = win->active ? COLOR_TITLE_ACT_FG : COLOR_TITLE_INACT_FG;
     int bg_color = win->active ? COLOR_TITLE_ACT_BG : COLOR_WIDGET_BG;
     char title[64];
 
     snprintf(title, sizeof(title), "   %s", widget->window->title);
 
-    gui_surface_draw_border(win->surface, rect, COLOR_BORDER);
-
-    if (win->active) {
-        rect = gui_rect_shrink(rect, 1);
-        gui_surface_draw_border(win->surface, rect, COLOR_TITLE_ACT_INNER_BORDER);
-    }
-
-    rect = gui_rect_shrink(rect, 1);
+    /* There's no right border, so it looks connected to the close button */
     gui_surface_draw_rect(win->surface, rect, bg_color);
+    gui_surface_draw_h_seg(win->surface, rect.x, rect.y, rect.width, COLOR_BORDER);
+    gui_surface_draw_h_seg(win->surface, rect.x, rect.y + rect.height - 1, rect.width,
+        COLOR_BORDER);
+    gui_surface_draw_v_seg(win->surface, rect.x, rect.y, rect.height, COLOR_BORDER);
 
     gui_surface_draw_str_cc(win->surface, widget->rect,
         font_8x16, title, fg_color, bg_color);
@@ -59,7 +57,7 @@ gui_title_bar_init(widget_st *bar, window_st *window)
     bar->rect = (rect_st) {
         .x = 0,
         .y = 0,
-        .width = window->surface->size.width - TITLE_BAR_HEIGHT + 1,
+        .width = window->surface->size.width - TITLE_BAR_HEIGHT,
         .height = TITLE_BAR_HEIGHT,
     };
 

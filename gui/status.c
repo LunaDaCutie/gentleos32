@@ -1,8 +1,9 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
- * File: status.c - Status bar routines
+ * File: status.c - Top bar with status and system name
  */
 
 #include <gui.h>
@@ -14,11 +15,17 @@ enum {
     TEXT_X = FONT_WIDTH,
     TEXT_Y = (STATUS_HEIGHT - FONT_HEIGHT) / 2 + 1,
 
-    STATUS_TEXT_BUF_SIZE = (GUI_MIN_WIDTH / FONT_WIDTH) - 2 + 1,
+    BRAND_LEN = 18,
+    BRAND_WIDTH = (BRAND_LEN + 2) * FONT_WIDTH,
+
+    STATUS_TEXT_BUF_SIZE = (GUI_MIN_WIDTH - BRAND_WIDTH) / FONT_WIDTH - 2 + 1,
 };
 
 static surface_st window_surface;
 static window_st window;
+
+static widget_st brand_button;
+static widget_st *widgets[1];
 
 static char status_text_tmp[STATUS_TEXT_BUF_SIZE];
 static char status_text[STATUS_TEXT_BUF_SIZE];
@@ -35,12 +42,12 @@ gui_status_set_text(const char *text)
         text = "Ready";
     }
 
-    len = strlen(text);
-
     strncpy(status_text, text, sizeof(status_text) - 1);
     status_text[sizeof(status_text) - 1] = 0;
 
-    gui_surface_draw_str_at(window.surface, TEXT_X, TEXT_Y, font, text, COLOR_WIDGET_FG,
+    len = strlen(status_text);
+
+    gui_surface_draw_str_at(window.surface, TEXT_X, TEXT_Y, font, status_text, COLOR_WIDGET_FG,
         COLOR_WIDGET_BG);
 
     /* If the new text is shorter than previous, clear the remaining space */
@@ -58,7 +65,7 @@ gui_status_set_text(const char *text)
     rect_st text_rect = {
         .x = TEXT_X,
         .y = TEXT_Y,
-        .width = window.rect.width - TEXT_X * 2,
+        .width = (STATUS_TEXT_BUF_SIZE - 1) * FONT_WIDTH,
         .height = font->size.height,
     };
 
@@ -107,13 +114,23 @@ gui_status_set_alert(const char *fmt, ...)
 static void
 draw_window(window_st *window)
 {
-    gui_surface_draw_h_seg(window->surface, 0, 0, window->rect.width, COLOR_BORDER);
+    gui_surface_draw_h_seg(window->surface, 0, STATUS_HEIGHT - 1, window->rect.width,
+        COLOR_BORDER);
 
-    rect_st bg = { .x = 0, .y = 1, .width = window->rect.width, .height = STATUS_HEIGHT - 1 };
+    rect_st bg = { .x = 0, .y = 0, .width = window->rect.width, .height = STATUS_HEIGHT - 1 };
     gui_surface_draw_rect(window->surface, bg, COLOR_WIDGET_BG);
 
     status_text_len = 0;
     gui_status_set_text(status_text);
+
+    gui_window_draw_widgets(window);
+}
+
+static void
+on_brand_pointer_up(widget_st *widget, event_st event, point_st pos)
+{
+    gui_button_on_pointer_up(widget, event, pos);
+    gui_launch_app(&app_about);
 }
 
 global void
@@ -128,12 +145,21 @@ gui_status_init(void)
     window_surface.pixels = heap_alloc(width * STATUS_HEIGHT, "Status pixels", 1);
 
     window.rect.x = 0;
-    window.rect.y = si->fb_height - STATUS_HEIGHT;
+    window.rect.y = 0;
     window.rect.width = width;
     window.rect.height = STATUS_HEIGHT;
     window.surface = &window_surface;
     window.visible = 1;
     window.draw = draw_window;
+    window.widgets = widgets;
+    window.widgets_capacity = sizeof(widgets) / sizeof(widgets[0]);
+
+    gui_button_init(&brand_button);
+    brand_button.label = "GentleOS/32 - " GUI_CREDIT_NAME;
+    brand_button.rect = gui_rect_make(width - BRAND_WIDTH - 2, 1, BRAND_WIDTH, STATUS_HEIGHT - 3);
+    brand_button.hide_border = 1;
+    brand_button.on_pointer_up = on_brand_pointer_up;
+    gui_window_add_widget(&window, &brand_button);
 
     gui_wm_set_status_window(&window);
 }

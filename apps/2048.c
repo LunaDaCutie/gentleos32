@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: 2048.c - 2048 game
@@ -160,8 +161,8 @@ draw_cell(int col, int row)
     char str[8];
 
     if (cell->flashed) {
-        bg = COLOR_TITLE_ACT_BG;
-        fg = COLOR_TITLE_ACT_FG;
+        bg = COLOR_ACCENT;
+        fg = COLOR_ACCENT_FG;
     } else if (cell->exp) {
         bg = COLOR_CARD_FRONT_BG;
         fg = COLOR_CARD_BLACK_FG;
@@ -459,7 +460,7 @@ on_active_change(window_st *window)
     }
 
     if (!a->skip_intro) {
-        gui_status_set("Use arrow keys to slide and merge tiles until you reach 2048");
+        gui_status_set("Slide and merge tiles with arrow keys to reach 2048");
         a->skip_intro = 1;
         return;
     }
@@ -535,6 +536,7 @@ init_app(void)
 }
 
 global app_st app_2048 = {
+    .name = "2048",
     .icon = &icon_2048,
     .init = init_app,
 };

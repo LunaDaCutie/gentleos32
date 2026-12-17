@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: calendar.c - Calendar app
@@ -104,8 +105,8 @@ draw_day_button(widget_st *widget)
         fg = COLOR_WIDGET_SEL_FG;
         bg = COLOR_WIDGET_SEL_BG;
     } else if (is_current) {
-        fg = COLOR_TITLE_ACT_FG;
-        bg = COLOR_TITLE_ACT_BG;
+        fg = COLOR_ACCENT_FG;
+        bg = COLOR_ACCENT;
     } else {
         fg = COLOR_WIDGET_FG;
         bg = COLOR_WIDGET_BG;
@@ -332,6 +333,7 @@ init_app(void)
 }
 
 global app_st app_calendar = {
+    .name = "Calendar",
     .icon = &icon_calendar,
     .init = init_app,
 };

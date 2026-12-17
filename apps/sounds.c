@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: sounds.c - Sound playing app
@@ -328,6 +329,7 @@ init_app(void)
 }
 
 global app_st app_sounds = {
+    .name = "Sounds",
     .icon = &icon_sounds,
     .init = init_app,
 };

@@ -20,6 +20,7 @@ extern void gui_fb_draw_end(void);
 extern void gui_fb_mark_dirty(rect_st rect);
 extern void gui_fb_draw_rect(rect_st rect, uint8_t color, int mark_dirty);
 extern void gui_fb_draw_pattern(rect_st rect, bitmap_st *pattern, uint8_t c1, uint8_t c2);
+extern void gui_fb_draw_gradient(rect_st rect, uint8_t top, uint8_t bottom);
 extern void gui_fb_draw_surface(int dst_x, int dst_y, surface_st *src_sf, rect_st src_rect, int mark_dirty);
 extern void gui_fb_draw_tiles(rect_st rect, bitmap_st *bmp);
 extern void gui_fb_draw_pixelart(rect_st rect, bitmap_st *bitmap);
@@ -47,6 +48,8 @@ extern void gui_launch_app(app_st *app);
 extern int gui_handle_key(event_st event);
 extern void gui_main(void);
 /* gui/panel.c */
+extern void gui_panel_update(void);
+extern void gui_panel_on_tick(void);
 extern void gui_panel_init(void);
 /* gui/planar.c */
 extern void gui_planar_flush(rect_st rect);
@@ -104,6 +107,7 @@ extern void gui_surface_draw_bitmap(surface_st *surface, int dst_x, int dst_y, b
 extern void gui_surface_draw_bitmap_centered(surface_st *surface, rect_st rect, bitmap_st *bitmap, uint8_t fill);
 extern void gui_surface_draw_pattern_abs(surface_st *surface, rect_st reg, bitmap_st *b, uint8_t col1, uint8_t col2);
 extern void gui_surface_draw_pattern_rel(surface_st *surface, rect_st reg, bitmap_st *b, uint8_t col1, uint8_t col2);
+extern void gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t fill, int border);
 /* gui/theme.c */
 extern gui_theme_st gui_theme;
 extern void gui_theme_set(int theme);
@@ -141,6 +145,8 @@ extern void gui_wm_render_window_surface(window_st *window, rect_st desktop_reg)
 extern void gui_wm_render_desktop_region(rect_st rect, window_st *bottom_window);
 extern void gui_wm_render_window_region(window_st *window, rect_st window_reg);
 extern window_st *gui_wm_find_window(uint16_t x, uint16_t y);
+extern window_st *gui_wm_window_at_index(int index);
+extern void gui_wm_update_hover(uint16_t x, uint16_t y);
 extern window_st *gui_wm_top_window(void);
 extern void gui_wm_redraw_all(void);
 extern void gui_wm_on_tick(void);

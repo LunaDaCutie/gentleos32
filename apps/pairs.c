@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: pairs.c - Pair matching / Memory game
@@ -342,6 +343,7 @@ init_app(void)
 }
 
 global app_st app_pairs = {
+    .name = "Pairs",
     .icon = &icon_pairs,
     .init = init_app,
 };

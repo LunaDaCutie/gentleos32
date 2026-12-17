@@ -7,6 +7,12 @@ You can find more information on its [website](https://luke8086.dev/gentleos/32)
 
 <img src="https://luke8086.dev/gentleos/images/gentleos32-photo-t1900c-nobg.webp" width="300">
 
+## Credits
+
+- This modified version is made by **Luna**
+- Based on the original [GentleOS/32](https://github.com/luke8086/gentleos32)
+  by **luke8086**
+
 ## Attributions
 
 - Assets in [vendor/icons8](vendor/icons8) have been sourced from

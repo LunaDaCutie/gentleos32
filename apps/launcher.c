@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: launcher.c - App launcher
@@ -8,20 +9,24 @@
 #include <gui.h>
 
 enum {
-    BUTTON_MARGIN = 8,
-    BUTTON_SIZE = 48,
-    BUTTON_STRIDE = BUTTON_SIZE + BUTTON_MARGIN,
+    MARGIN = 6,
+    SCREEN_MARGIN = 8,
+    BUTTON_WIDTH = 64,
+    BUTTON_HEIGHT = 56,
+    BUTTON_SPACING = 4,
+    BUTTON_STRIDE_X = BUTTON_WIDTH + BUTTON_SPACING,
+    BUTTON_STRIDE_Y = BUTTON_HEIGHT + BUTTON_SPACING,
 
-    GRID_COLS = 5,
+    GRID_COLS = 6,
     GRID_ROWS = 4,
     GRID_CELLS_COUNT = GRID_COLS * GRID_ROWS,
-    GRID_X = 1 + BUTTON_MARGIN,
-    GRID_Y = TITLE_BAR_HEIGHT + BUTTON_MARGIN,
-    GRID_WIDTH = GRID_COLS * BUTTON_STRIDE,
-    GRID_HEIGHT = GRID_ROWS * BUTTON_STRIDE,
+    GRID_X = 1 + MARGIN,
+    GRID_Y = TITLE_BAR_HEIGHT + MARGIN,
+    GRID_WIDTH = GRID_COLS * BUTTON_STRIDE_X - BUTTON_SPACING,
+    GRID_HEIGHT = GRID_ROWS * BUTTON_STRIDE_Y - BUTTON_SPACING,
 
-    WINDOW_WIDTH = GRID_X + GRID_WIDTH + 1,
-    WINDOW_HEIGHT = GRID_Y + GRID_HEIGHT + 1,
+    WINDOW_WIDTH = GRID_X + GRID_WIDTH + MARGIN + 1,
+    WINDOW_HEIGHT = GRID_Y + GRID_HEIGHT + MARGIN + 1,
 };
 
 typedef struct {
@@ -84,6 +89,15 @@ init_window(void)
     a->window.on_close = close_window;
 
     gui_window_init_frame(&a->window, &a->title_bar, &a->close_button);
+
+    /* Place it right above the button on the taskbar */
+    a->window.rect.x = gui_wm_container.x + SCREEN_MARGIN;
+    a->window.rect.y = gui_wm_container.y + gui_wm_container.height
+        - WINDOW_HEIGHT - SCREEN_MARGIN;
+
+    if (krn_system_info.fb_planar) {
+        a->window.rect = gui_rect_snap_window_pos(a->window.rect);
+    }
 }
 
 static void
@@ -97,14 +111,17 @@ init_app_buttons(void)
         button = &a->app_buttons[i];
 
         gui_button_init(button);
-        button->rect.x = GRID_X + (i % GRID_COLS) * BUTTON_STRIDE;
-        button->rect.y = GRID_Y + (i / GRID_COLS) * BUTTON_STRIDE;
-        button->rect.width = BUTTON_SIZE;
-        button->rect.height = BUTTON_SIZE;
+        button->rect.x = GRID_X + (i % GRID_COLS) * BUTTON_STRIDE_X;
+        button->rect.y = GRID_Y + (i / GRID_COLS) * BUTTON_STRIDE_Y;
+        button->rect.width = BUTTON_WIDTH;
+        button->rect.height = BUTTON_HEIGHT;
         button->on_pointer_up = on_app_button_pointer_up;
 
         if (i < gui_apps_count) {
             button->bitmap = gui_apps[i]->icon;
+            button->label = gui_apps[i]->name;
+            button->font = font_5x8;
+            button->hide_border = 1;
             button->tag1 = i;
         } else {
             button->hidden = 1;
@@ -134,5 +151,6 @@ init_app(void)
 }
 
 global app_st app_launcher = {
+    .name = "Apps",
     .init = init_app,
 };

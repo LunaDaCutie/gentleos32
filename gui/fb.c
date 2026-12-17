@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: fb.c - Framebuffer routines
@@ -104,6 +105,41 @@ gui_fb_draw_pattern(rect_st rect, bitmap_st *pattern, uint8_t c1, uint8_t c2)
     }
 
     gui_fb_mark_dirty(rect);
+}
+
+/* Draw a vertical gradient over the desktop by dithering two colors */
+global void
+gui_fb_draw_gradient(rect_st rect, uint8_t top, uint8_t bottom)
+{
+    static const uint8_t bayer[8][8] = {
+        {  0, 32,  8, 40,  2, 34, 10, 42 },
+        { 48, 16, 56, 24, 50, 18, 58, 26 },
+        { 12, 44,  4, 36, 14, 46,  6, 38 },
+        { 60, 28, 52, 20, 62, 30, 54, 22 },
+        {  3, 35, 11, 43,  1, 33,  9, 41 },
+        { 51, 19, 59, 27, 49, 17, 57, 25 },
+        { 15, 47,  7, 39, 13, 45,  5, 37 },
+        { 63, 31, 55, 23, 61, 29, 53, 21 },
+    };
+    uint8_t bits;
+    bitmap_st pattern = {
+        .size = { .width = 8, .height = 1 },
+        .bpp = 1,
+        .pitch = 1,
+        .pixels = &bits,
+    };
+    int x, y, level;
+
+    for (y = rect.y; y < rect.y + rect.height; ++y) {
+        level = (y - gui_wm_container.y) * 64 / gui_wm_container.height;
+        bits = 0;
+
+        for (x = 0; x < 8; ++x) {
+            bits = (bits << 1) | (bayer[y & 7][x] < level);
+        }
+
+        gui_fb_draw_pattern(gui_rect_make(rect.x, y, rect.width, 1), &pattern, bottom, top);
+    }
 }
 
 global void

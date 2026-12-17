@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 luke8086
+ * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
  * File: sudoku.c - Sudoku game
@@ -498,6 +499,7 @@ init_app(void)
 }
 
 global app_st app_sudoku = {
+    .name = "Sudoku",
     .icon = &icon_sudoku,
     .init = init_app,
 };
