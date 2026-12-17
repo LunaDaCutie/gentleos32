@@ -32,6 +32,8 @@ extern app_st app_mines;
 extern app_st app_pairs;
 /* apps/player.c */
 extern app_st app_player;
+/* apps/pong.c */
+extern app_st app_pong;
 /* apps/settings.c */
 extern app_st app_settings;
 /* apps/snake.c */

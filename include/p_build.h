@@ -8,6 +8,7 @@ extern bitmap_st icon_mines;
 extern bitmap_st icon_pairs;
 extern bitmap_st icon_patterns;
 extern bitmap_st icon_player;
+extern bitmap_st icon_pong;
 extern bitmap_st icon_settings;
 extern bitmap_st icon_sudoku;
 extern bitmap_st icon_tetris;
