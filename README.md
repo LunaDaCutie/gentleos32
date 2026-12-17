@@ -13,6 +13,8 @@ You can find more information on its [website](https://luke8086.dev/gentleos/32)
 - Based on the original [GentleOS/32](https://github.com/luke8086/gentleos32)
   by **luke8086**
 
+See the [changelog](CHANGELOG.md) for the list of changes.
+
 The original version running on real hardware:
 
 <img src="https://luke8086.dev/gentleos/images/gentleos32-photo-t1900c-nobg.webp" width="300">
