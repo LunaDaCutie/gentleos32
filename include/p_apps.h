@@ -10,6 +10,8 @@ extern app_st app_calc;
 extern app_st app_calendar;
 /* apps/clock.c */
 extern app_st app_clock;
+/* apps/demos.c */
+extern app_st app_demos;
 /* apps/fonts.c */
 extern app_st app_fonts;
 /* apps/freecell.c */

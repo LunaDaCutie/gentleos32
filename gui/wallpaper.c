@@ -400,6 +400,18 @@ gui_wallpaper_name(int index)
     return wallpapers[index].name;
 }
 
+/* Put back the scene colors, after an app borrowed their palette slots */
+global void
+gui_wallpaper_restore_colors(void)
+{
+    const wallpaper_st *w = &wallpapers[gui_wallpaper_index];
+    int i;
+
+    for (i = 0; i < WALLPAPER_COLORS; ++i) {
+        krn_vga_set_color(color_slots[i], w->colors[i]);
+    }
+}
+
 /* Select the wallpaper and switch the whole OS to its colors */
 global void
 gui_wallpaper_set(int index)

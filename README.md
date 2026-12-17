@@ -19,6 +19,19 @@ Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpap
 | <img src="docs/daylight.png" width="400" alt="Daylight"><br>Daylight | <img src="docs/blossom.png" width="400" alt="Blossom"><br>Blossom |
 | <img src="docs/classic.png" width="400" alt="Classic"><br>Classic | |
 
+## Demos
+
+Graphics demos in the style of the old demoscene and of the pseudo 3D arcade
+games, made to run even on a 386. Open **Apps > Demos**, change the demo with
+the arrow keys, and press **D** for low detail on slow machines.
+
+| | |
+|---|---|
+| <img src="docs/demo-road.png" width="400" alt="Road demo"><br>Road | <img src="docs/demo-floor.png" width="400" alt="Floor demo"><br>Floor |
+| <img src="docs/demo-tunnel.png" width="400" alt="Tunnel demo"><br>Tunnel | <img src="docs/demo-cube.png" width="400" alt="3D Cube demo"><br>3D Cube |
+| <img src="docs/demo-plasma.png" width="400" alt="Plasma demo"><br>Plasma | <img src="docs/demo-fire.png" width="400" alt="Fire demo"><br>Fire |
+| <img src="docs/demo-starfield.png" width="400" alt="Starfield demo"><br>Starfield | <img src="docs/demo-rotozoom.png" width="400" alt="Rotozoom demo"><br>Rotozoom |
+
 ## Credits
 
 - This modified version is made by **Luna**

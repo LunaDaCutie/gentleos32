@@ -113,6 +113,7 @@ extern int gui_wallpaper_index;
 extern void gui_wallpaper_draw_row(uint8_t *dst, int x, int y, int count, size_st size);
 extern int gui_wallpaper_count(void);
 extern const char *gui_wallpaper_name(int index);
+extern void gui_wallpaper_restore_colors(void);
 extern void gui_wallpaper_set(int index);
 /* gui/widget.c */
 extern void gui_widget_draw(widget_st *widget);

@@ -2,6 +2,20 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## 0.0.1c - 2026-12-17
+
+### Added
+
+- Demos app, with 8 graphics demos: Plasma, Fire, Starfield, Rotozoom,
+  Tunnel, 3D Cube, Road and Floor. Road and Floor are pseudo 3D, in the
+  style of the old Sega arcade games
+- The demos use only integer math and lookup tables, so they run without
+  a math coprocessor. Low detail mode (D key) halves the resolution for
+  slow PCs, and Auto mode (A key) shows each demo for 15 seconds
+- While the Demos window is active, the wallpaper takes the colors of the
+  current demo, since the screen has only 16 colors. It gets its own colors
+  back when another window is active or Demos is closed
+
 ## 0.0.1b - 2026-12-16
 
 ### Added
