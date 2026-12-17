@@ -28,6 +28,8 @@ extern app_st app_logview;
 extern app_st app_mahjong;
 /* apps/mines.c */
 extern app_st app_mines;
+/* apps/notepad.c */
+extern app_st app_notepad;
 /* apps/pairs.c */
 extern app_st app_pairs;
 /* apps/player.c */

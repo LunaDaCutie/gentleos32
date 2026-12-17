@@ -4,6 +4,13 @@ Changes made in Luna's version of GentleOS/32.
 
 ## 0.0.1da - 2026-12-17
 
+### Added
+
+- Notepad app, a simple text editor with up to 8000 characters. Long
+  lines wrap, and the arrows, Home, End, Page Up, Page Down, Backspace,
+  Delete and Tab work as usual. There is no saving yet: the text is lost
+  when the window closes
+
 ### Fixed
 
 - Demos: The frame rate no longer shows a wrong, very low number for a

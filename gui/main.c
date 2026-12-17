@@ -18,6 +18,7 @@ global app_st *gui_apps[] = {
     &app_keys,
     &app_wallpaper,
     &app_settings,
+    &app_notepad,
     &app_fonts,
     &app_snake,
     &app_mines,

@@ -6,6 +6,7 @@ extern bitmap_st icon_freecell;
 extern bitmap_st icon_github;
 extern bitmap_st icon_klondike;
 extern bitmap_st icon_mines;
+extern bitmap_st icon_notepad;
 extern bitmap_st icon_pairs;
 extern bitmap_st icon_patterns;
 extern bitmap_st icon_player;

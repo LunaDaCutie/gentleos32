@@ -54,6 +54,13 @@ gets faster and busier the farther you get.
 
 <img src="docs/racer.png" width="400" alt="Racer game">
 
+## Notepad
+
+A simple text editor. There is no saving yet, so the text is lost when
+the window closes.
+
+<img src="docs/notepad.png" width="400" alt="Notepad">
+
 ## Credits
 
 - This modified version is made by **Luna**
