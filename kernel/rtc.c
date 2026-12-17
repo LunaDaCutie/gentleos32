@@ -148,9 +148,9 @@ krn_rtc_get_time(time_st *t)
         t2.year = from_bcd(t2.year);
     }
 
-    /* Convert 12h format to 24h */
-    if (is_12h && is_pm) {
-        t2.hour = (t2.hour + 12) % 24;
+    /* Convert 12h format to 24h (12 AM is 0, 12 PM is 12) */
+    if (is_12h) {
+        t2.hour = (t2.hour % 12) + (is_pm ? 12 : 0);
     }
 
     /* Calculate full year */
