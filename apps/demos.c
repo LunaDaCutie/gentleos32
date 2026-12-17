@@ -1107,7 +1107,9 @@ on_key_down(window_st *window _unsd, event_st event)
         break;
     case KEY_SPACE:
         a->paused = !a->paused;
-        a->last_msecs = krn_timer_get_msecs();
+        /* Don't count the paused time in the frame rate */
+        a->last_msecs = a->fps_msecs = krn_timer_get_msecs();
+        a->frames = 0;
         draw_header();
         update_status();
         break;

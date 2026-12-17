@@ -270,7 +270,7 @@ enum {
     GUI_WINDOWS_MAX = 10,
 };
 
-#define GUI_VERSION "0.0.1d"
+#define GUI_VERSION "0.0.1da"
 #define GUI_CREDIT_NAME "Luna"
 #define GUI_CREDIT_ORIGINAL "luke8086"
 

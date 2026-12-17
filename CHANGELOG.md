@@ -2,6 +2,13 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## 0.0.1da - 2026-12-17
+
+### Fixed
+
+- Demos: The frame rate no longer shows a wrong, very low number for a
+  second after unpausing
+
 ## 0.0.1d - 2026-12-17
 
 ### Added
