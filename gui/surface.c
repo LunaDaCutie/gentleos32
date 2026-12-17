@@ -298,14 +298,3 @@ gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t fill, int bo
         }
     }
 }
-
-/* Draw a frame visible on any color, and return the area left inside it */
-global rect_st
-gui_surface_draw_selection(surface_st *surface, rect_st rect)
-{
-    gui_surface_draw_rect(surface, rect, COLOR_WIDGET_FG);
-    rect = gui_rect_shrink(rect, 2);
-    gui_surface_draw_rect(surface, rect, COLOR_WIDGET_BG);
-
-    return gui_rect_shrink(rect, 1);
-}

@@ -11,7 +11,7 @@
 
 /*
  * Scenes are described in virtual coordinates and scaled to the actual size,
- * which is also how the small preview in the settings is made
+ * which is also how the small preview in the Wallpaper app is made
  */
 enum {
     SCENE_WIDTH = 640,

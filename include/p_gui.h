@@ -102,7 +102,6 @@ extern void gui_surface_draw_bitmap(surface_st *surface, int dst_x, int dst_y, b
 extern void gui_surface_draw_bitmap_centered(surface_st *surface, rect_st rect, bitmap_st *bitmap, uint8_t fill);
 extern void gui_surface_draw_pattern_rel(surface_st *surface, rect_st reg, bitmap_st *b, uint8_t col1, uint8_t col2);
 extern void gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t fill, int border);
-extern rect_st gui_surface_draw_selection(surface_st *surface, rect_st rect);
 /* gui/theme.c */
 extern gui_theme_st gui_theme;
 extern void gui_theme_set(int light, uint32_t muted, uint32_t surface, uint32_t raised, uint32_t border, uint32_t accent);

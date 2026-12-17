@@ -3,7 +3,7 @@
  * Modified by Luna, December 2026
  * Distributed under the terms of GPL-2 License
  *
- * File: settings.c - Settings app, changes the wallpaper and the OS colors
+ * File: wallpaper.c - Wallpaper app, changes the wallpaper and the OS colors
  */
 
 #include <gui.h>
@@ -100,7 +100,7 @@ draw_window(window_st *window)
     gui_window_draw_frame(window, COLOR_WIDGET_BG);
 
     gui_surface_draw_str_at(window->surface, PADDING, LABEL_Y, font_8x8,
-        "Wallpaper", COLOR_WIDGET_FG, COLOR_WIDGET_BG);
+        "Choose one", COLOR_WIDGET_FG, COLOR_WIDGET_BG);
     gui_surface_draw_str_at(window->surface, PREVIEW_X, LABEL_Y, font_8x8,
         "Preview", COLOR_WIDGET_FG, COLOR_WIDGET_BG);
 
@@ -113,7 +113,7 @@ static void
 close_window(window_st *window _unsd)
 {
     gui_wm_remove_window(window);
-    app_settings.main_window = NULL;
+    app_wallpaper.main_window = NULL;
 
     heap_free(app_state);
     app_state = NULL;
@@ -130,7 +130,7 @@ init_window(void)
     a->window_surface.pixels = a->window_pixels;
 
     a->window.surface = &a->window_surface;
-    a->window.title = "Settings";
+    a->window.title = "Wallpaper";
     a->window.widgets = a->widgets;
     a->window.widgets_capacity = sizeof(a->widgets) / sizeof(a->widgets[0]);
     a->window.draw = draw_window;
@@ -167,7 +167,7 @@ init_app(void)
 {
     ASSERT(!app_state);
 
-    app_state = heap_alloc(sizeof(app_state_st), "Settings app", 0);
+    app_state = heap_alloc(sizeof(app_state_st), "Wallpaper app", 0);
 
     if (!app_state) {
         return E_NOT_ENOUGH_MEMORY;
@@ -176,13 +176,13 @@ init_app(void)
     init_window();
     init_list();
 
-    app_settings.main_window = &app_state->window;
+    app_wallpaper.main_window = &app_state->window;
 
     return E_OK;
 }
 
-global app_st app_settings = {
-    .name = "Settings",
-    .icon = &icon_settings,
+global app_st app_wallpaper = {
+    .name = "Wallpaper",
+    .icon = &icon_wallpaper,
     .init = init_app,
 };

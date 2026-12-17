@@ -9,11 +9,11 @@ You can find more information on its [website](https://luke8086.dev/gentleos/32)
 
 ## Wallpapers
 
-Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Settings**.
+Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpaper**.
 
 | | |
 |---|---|
-| <img src="docs/settings.png" width="400" alt="Settings"><br>Settings | <img src="docs/sunset.png" width="400" alt="Sunset"><br>Sunset |
+| <img src="docs/wallpaper.png" width="400" alt="Wallpaper app with Luna selected"><br>Luna | <img src="docs/sunset.png" width="400" alt="Sunset"><br>Sunset |
 | <img src="docs/aurora.png" width="400" alt="Aurora"><br>Aurora | <img src="docs/ocean.png" width="400" alt="Ocean"><br>Ocean |
 | <img src="docs/forest.png" width="400" alt="Forest"><br>Forest | <img src="docs/neon.png" width="400" alt="Neon"><br>Neon |
 | <img src="docs/daylight.png" width="400" alt="Daylight"><br>Daylight | <img src="docs/blossom.png" width="400" alt="Blossom"><br>Blossom |

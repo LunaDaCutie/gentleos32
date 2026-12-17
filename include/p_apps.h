@@ -10,8 +10,6 @@ extern app_st app_calc;
 extern app_st app_calendar;
 /* apps/clock.c */
 extern app_st app_clock;
-/* apps/colors.c */
-extern app_st app_colors;
 /* apps/fonts.c */
 extern app_st app_fonts;
 /* apps/freecell.c */
@@ -34,8 +32,6 @@ extern app_st app_pairs;
 extern app_st app_player;
 /* apps/pong.c */
 extern app_st app_pong;
-/* apps/settings.c */
-extern app_st app_settings;
 /* apps/snake.c */
 extern app_st app_snake;
 /* apps/sounds.c */
@@ -44,3 +40,5 @@ extern app_st app_sounds;
 extern app_st app_sudoku;
 /* apps/tetris.c */
 extern app_st app_tetris;
+/* apps/wallpaper.c */
+extern app_st app_wallpaper;
