@@ -265,6 +265,12 @@ on_tick(window_st *window)
     move_snake(next_head);
 
     if (next_block == CELL_TYPE_FRUIT) {
+        /* The snake fills the whole board, there's no space for another fruit */
+        if (a->body.tail - a->body.head + 1 >= GRID_COUNT) {
+            restart_game();
+            return;
+        }
+
         add_fruit();
     }
 

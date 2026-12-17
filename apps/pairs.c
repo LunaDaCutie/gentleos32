@@ -152,6 +152,11 @@ update_status(void)
 {
     app_state_st *a = app_state;
 
+    /* May be called on a tick while another window is active */
+    if (!a->window.active) {
+        return;
+    }
+
     if (a->matched_count == PAIR_COUNT) {
         gui_status_set("You won after %d tries! Click to play again", a->tries);
     } else {

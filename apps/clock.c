@@ -96,6 +96,9 @@ static void
 draw_window(window_st *window)
 {
     gui_window_draw(window, COLOR_WIDGET_BG);
+
+    /* Force drawing the digits even if the time is still the same */
+    time_clear(&app_state->last_time);
     draw_time();
 }
 

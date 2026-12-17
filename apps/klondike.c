@@ -154,6 +154,11 @@ update_status(void)
 {
     app_state_st *a = app_state;
 
+    /* May be called on a tick while another window is active */
+    if (!a->window.active) {
+        return;
+    }
+
     if (a->state == STATE_WON) {
         gui_status_set("You won! Press R to restart");
         return;

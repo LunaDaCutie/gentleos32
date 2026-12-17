@@ -213,6 +213,32 @@ on_next_button(widget_st *widget _unsd, event_st event,
     draw_selected_month();
 }
 
+/* Highlight the new day after midnight */
+static void
+on_tick(window_st *window _unsd)
+{
+    app_state_st *a = app_state;
+    static unsigned count = 0;
+    time_st t;
+
+    if (++count < TICK_FREQUENCY) {
+        return;
+    }
+
+    count = 0;
+    time_get(&t);
+
+    if (t.day == a->current_day && t.month == a->current_month && t.year == a->current_year) {
+        return;
+    }
+
+    a->current_day = t.day;
+    a->current_month = t.month;
+    a->current_year = t.year;
+
+    draw_selected_month();
+}
+
 static void
 close_window(window_st *window _unsd)
 {
@@ -238,6 +264,7 @@ init_window(void)
     a->window.widgets = a->widgets;
     a->window.widgets_capacity = sizeof(a->widgets) / sizeof(a->widgets[0]);
     a->window.draw = draw_window;
+    a->window.on_tick = on_tick;
     a->window.on_close = close_window;
 
     gui_window_init_frame(&a->window, &a->title_bar, &a->close_button);

@@ -195,7 +195,7 @@ draw_keyboard(void)
     int i;
 
     for (i = 0; i < (int)CELL_COUNT; ++i) {
-        draw_cell(&cells[i], 0);
+        draw_cell(&cells[i], cells[i].pressed);
     }
 }
 
@@ -233,6 +233,19 @@ update_cell(uint16_t code, int escaped, int pressed)
 }
 
 static void
+release_cells(void)
+{
+    int i;
+
+    for (i = 0; i < (int)CELL_COUNT; ++i) {
+        if (cells[i].pressed) {
+            cells[i].pressed = 0;
+            draw_cell(&cells[i], 0);
+        }
+    }
+}
+
+static void
 draw_window(window_st *window)
 {
     gui_window_draw(window, COLOR_WIDGET_BG);
@@ -264,6 +277,15 @@ on_key_up(window_st *w _unsd, event_st event)
 }
 
 static void
+on_active_change(window_st *window)
+{
+    /* Key releases are only sent to the active window */
+    if (!window->active) {
+        release_cells();
+    }
+}
+
+static void
 close_window(window_st *window _unsd)
 {
     gui_wm_remove_window(window);
@@ -290,6 +312,7 @@ init_window(void)
     a->window.draw = draw_window;
     a->window.on_key_down = on_key_down;
     a->window.on_key_up = on_key_up;
+    a->window.on_active_change = on_active_change;
     a->window.on_close = close_window;
 
     gui_window_init_frame(&a->window, &a->title_bar, &a->close_button);

@@ -42,7 +42,11 @@ gui_status_set_text(const char *text)
         text = "Ready";
     }
 
-    strncpy(status_text, text, sizeof(status_text) - 1);
+    /* Redrawing passes the current text itself */
+    if (text != status_text) {
+        strncpy(status_text, text, sizeof(status_text) - 1);
+    }
+
     status_text[sizeof(status_text) - 1] = 0;
 
     len = strlen(status_text);

@@ -132,7 +132,7 @@ on_prev_button(widget_st *widget _unsd, event_st event, point_st pos)
 
     gui_button_on_pointer_up(widget, event, pos);
 
-    a->current_font = (a->current_font - 1) % FONT_COUNT;
+    a->current_font = (a->current_font + FONT_COUNT - 1) % FONT_COUNT;
 
     draw_font_label();
     draw_all_char_buttons();

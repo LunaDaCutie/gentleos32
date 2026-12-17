@@ -169,6 +169,7 @@ gui_main(void)
             window_st *w = gui_wm_find_window(event.pointer_x, event.pointer_y);
 
             if (w && !pressed_window) {
+                gui_wm_raise_window(w);
                 gui_window_on_pointer_alt(w, event);
             }
         } else if (event.type == EVENT_KEY_DOWN) {

@@ -146,13 +146,15 @@ global void
 gui_fb_flush(void)
 {
     rect_st rects[DIRTY_RECTS_MAX];
-    int count = dirty_rects_count;
+    int count;
 
-    if (count == 0) {
+    if (dirty_rects_count == 0) {
         return;
     }
 
+    /* This may add or merge dirty rects, so only count them afterwards */
     gui_drag_clear_outline();
+    count = dirty_rects_count;
 
     /* Reset the list before flushing - gui_status_set_alert() may re-enter */
     memcpy(rects, dirty_rects, count * sizeof(rects[0]));

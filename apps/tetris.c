@@ -67,7 +67,7 @@ update_status(void)
     const char *paused_msg = a->game_paused ? "  \xb3  Press 'p' to resume" : "";
 
     if (a->game_over) {
-        gui_status_set("Game Over!  Score: %u  Best: %u", a->score, a->best_score);
+        gui_status_set("Game Over!  Score: %u  Best: %u  \xb3  R: Restart", a->score, a->best_score);
     } else {
         gui_status_set("Score: %u  Best: %u%s", a->score, a->best_score, paused_msg);
     }
@@ -344,8 +344,11 @@ on_keyboard(window_st *w _unsd, event_st event)
 {
     app_state_st *a = app_state;
 
+    /* Don't restart with any key, since some may be still held from playing */
     if (a->game_over) {
-        restart_game();
+        if (event.key_code == KEY_R) {
+            restart_game();
+        }
         return;
     }
 

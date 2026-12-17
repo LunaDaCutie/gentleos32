@@ -75,6 +75,12 @@ krn_timer_get_cpu_usage(void)
         return 0;
     }
 
+    /* Prevent an overflow when it wasn't checked for days */
+    while (total > 0xffffff) {
+        idle >>= 1;
+        total >>= 1;
+    }
+
     return (uint8_t)(100 - (idle * 100 / total));
 }
 

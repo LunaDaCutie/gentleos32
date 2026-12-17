@@ -7,6 +7,10 @@
 
 #include <kernel.h>
 
+enum {
+    TIME_BASE_MAX_SECS = 3600,
+};
+
 static time_st time_base;
 static uint32_t time_base_msecs;
 
@@ -126,6 +130,13 @@ time_get(time_st *t)
 
     elapsed_msecs = krn_timer_get_msecs() - time_base_msecs;
     elapsed_secs = elapsed_msecs / 1000;
+
+    /* Move the base forward, before the timer overflows after 49 days */
+    if (elapsed_secs >= TIME_BASE_MAX_SECS) {
+        time_add_seconds(&time_base, elapsed_secs);
+        time_base_msecs += elapsed_secs * 1000;
+        elapsed_secs = 0;
+    }
 
     time_copy(t, &time_base);
     time_add_seconds(t, elapsed_secs);

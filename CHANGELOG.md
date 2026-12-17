@@ -16,6 +16,8 @@ Changes made in Luna's version of GentleOS/32.
 ### Changed
 
 - Luna is the new default wallpaper
+- Tetris restarts with R after a game over, instead of with any key
+- Right-clicking a window brings it to the front
 
 ### Removed
 
@@ -23,6 +25,24 @@ Changes made in Luna's version of GentleOS/32.
 - Separate themes, desktop colors and desktop patterns. Classic is now
   a wallpaper, Mono and the old Neon theme are gone
 - Old wallpapers and pictures, including those of unknown origin
+
+### Fixed
+
+- Snake froze the whole system when the snake filled the board
+- Clicks and key presses could get lost while the system was busy,
+  leaving buttons or window dragging stuck
+- In 256-color screen modes, dragging a window could leave pieces of
+  its outline on the screen
+- The clock went back 49 days after running for 49 days
+- Ctrl and Shift with the arrow keys could be mixed up on real keyboards,
+  and keys could stay held after using the keyboard mouse (Ctrl+Shift+arrows)
+- Keys app showed keys as still pressed after switching to another window
+- Fonts app's back button did nothing on the first font
+- Clock app went blank for up to a second after changing the wallpaper
+- Calendar didn't move the highlight to the new day after midnight
+- Pairs, FreeCell and Klondike could change the status bar while another
+  window was in front
+- Long log messages were read past their end
 
 ## 0.0.1 - 2026-12-16
 

@@ -92,6 +92,9 @@ krn_debug_printf(const char *fmt, ...)
     count = vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
 
+    /* The returned count includes characters which didn't fit in the buffer */
+    count = MIN(count, (int)sizeof(buf) - 1);
+
     for (int i = 0; i < count; i++) {
         krn_debug_putc(buf[i]);
     }

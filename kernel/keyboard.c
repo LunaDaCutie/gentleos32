@@ -43,7 +43,8 @@ krn_keyboard_handle_virtual_mouse(uint8_t key_code, int is_key_down, int is_acti
         krn_mouse_handle_rel_packet(dx, dy, btn_left, btn_right);
     }
 
-    return go;
+    /* Always report released keys, they could be pressed before activating the mouse */
+    return go && is_key_down;
 }
 
 static void
@@ -74,6 +75,11 @@ krn_keyboard_handle_scancode(uint8_t scancode)
 
     ev.type = is_key_down ? EVENT_KEY_DOWN : EVENT_KEY_UP;
     ev.key_code = scancode & 0x7f;
+
+    /* Keyboards wrap arrows and similar keys in fake shifts, depending on num lock */
+    if (is_key_escaped && (ev.key_code == KEY_LSHIFT || ev.key_code == KEY_RSHIFT)) {
+        return;
+    }
 
     switch (ev.key_code) {
     case KEY_LSHIFT: current_mod = &lshift; break;

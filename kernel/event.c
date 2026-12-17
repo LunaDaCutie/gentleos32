@@ -59,6 +59,39 @@ krn_event_format(event_st ev)
     return buf;
 }
 
+/*
+ * Make room in a full queue by dropping the oldest tick or pointer move,
+ * so that clicks and key presses don't get lost when the system is busy
+ */
+static int
+krn_event_drop_oldest_minor(void)
+{
+    uint16_t i, next;
+    uint8_t type;
+
+    for (i = krn_event_queue.tail; i != krn_event_queue.head; i = (i + 1) % EVENT_QUEUE_SIZE) {
+        type = krn_event_queue.events[i].type;
+
+        if (type == EVENT_TIMER_TICK || type == EVENT_POINTER_MOVE) {
+            break;
+        }
+    }
+
+    if (i == krn_event_queue.head) {
+        return 0;
+    }
+
+    for (next = (i + 1) % EVENT_QUEUE_SIZE; next != krn_event_queue.head;
+        i = next, next = (next + 1) % EVENT_QUEUE_SIZE) {
+
+        krn_event_queue.events[i] = krn_event_queue.events[next];
+    }
+
+    krn_event_queue.head = i;
+
+    return 1;
+}
+
 global int
 krn_event_ipush(event_st event)
 {
@@ -92,6 +125,13 @@ krn_event_ipush(event_st event)
         }
 
         return 0;
+    }
+
+    if (next_head == krn_event_queue.tail &&
+        event.type != EVENT_TIMER_TICK && event.type != EVENT_POINTER_MOVE &&
+        krn_event_drop_oldest_minor()) {
+
+        next_head = (krn_event_queue.head + 1) % EVENT_QUEUE_SIZE;
     }
 
     if (next_head == krn_event_queue.tail) {
