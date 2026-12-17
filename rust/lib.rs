@@ -12,6 +12,11 @@
 use core::panic::PanicInfo;
 
 mod calc;
+mod game2048;
+mod mines;
+mod os;
+mod snake;
+mod tetris;
 
 // The Life app, Conway's Game of Life on a grid that wraps around the edges.
 // Every cell is one byte, 1 for alive and 0 for dead.

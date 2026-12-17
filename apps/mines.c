@@ -4,11 +4,14 @@
  * Distributed under the terms of GPL-2 License
  *
  * File: mines.c - Minesweeper game
+ *
+ * The rules are written in Rust (rust/mines.rs), this file draws the
+ * cells and passes on the clicks.
  */
 
 #include <gui.h>
+#include <rust.h>
 
-static void reveal_cell(int col, int row);
 
 enum {
     GRID_CELL_WIDTH = 17,
@@ -29,14 +32,9 @@ enum {
 };
 
 enum {
-    CELL_STATE_HIDDEN = 0,
-    CELL_STATE_REVEALED = 1,
-    CELL_STATE_FLAGGED = 2,
-};
-
-enum {
-    CELL_TYPE_EMPTY = 0,
-    CELL_TYPE_MINE = 9,
+    VIEW_MINE = 9,
+    VIEW_HIDDEN = 10,
+    VIEW_FLAGGED = 11,
 };
 
 enum {
@@ -57,54 +55,10 @@ typedef struct {
 
     grid_st grid;
 
-    uint8_t cell_state[GRID_COLS][GRID_ROWS];
-    uint8_t cell_type[GRID_COLS][GRID_ROWS];
+    uint8_t shown[GRID_COLS][GRID_ROWS];    /* what is drawn on screen */
 } app_state_st;
 
 static app_state_st *app_state = NULL;
-
-static size_t
-count_cells_by_state(uint8_t state)
-{
-    app_state_st *a = app_state;
-    size_t count = 0;
-
-    for (int y = 0; y < GRID_ROWS; ++y) {
-        for (int x = 0; x < GRID_COLS; ++x) {
-            if (a->cell_state[x][y] == state) {
-                count++;
-            }
-        }
-    }
-
-    return count;
-}
-
-static size_t
-count_adjacent_mines(int col, int row)
-{
-    app_state_st *a = app_state;
-    size_t count = 0;
-
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-            if (dx == 0 && dy == 0) {
-                continue;
-            }
-
-            int nx = col + dx;
-            int ny = row + dy;
-
-            if (nx >= 0 && nx < GRID_COLS && ny >= 0 && ny < GRID_ROWS) {
-                if (a->cell_type[nx][ny] == CELL_TYPE_MINE) {
-                    ++count;
-                }
-            }
-        }
-    }
-
-    return count;
-}
 
 static void
 draw_cell(widget_st *widget)
@@ -113,30 +67,30 @@ draw_cell(widget_st *widget)
     int idx = widget->tag1;
     int col = idx % GRID_COLS;
     int row = idx / GRID_COLS;
-    uint8_t state = a->cell_state[col][row];
-    uint8_t type = a->cell_type[col][row];
+    uint8_t view = rust_mines_view(col, row);
     rect_st rect = widget->rect;
     rect_st dot_rect, num_rect;
     int pressed = widget->window->pressed_widget == widget;
-    int activated = pressed && state == CELL_STATE_HIDDEN;
+    int activated = pressed && view == VIEW_HIDDEN;
     char num_str[2] = { 0, 0 };
+
+    a->shown[col][row] = view;
 
     gui_surface_draw_rect(a->window.surface, rect,
         activated ? COLOR_WIDGET_SEL_BG : COLOR_WIDGET_BG);
 
-    if (state == CELL_STATE_FLAGGED) {
+    if (view == VIEW_FLAGGED) {
         gui_surface_draw_bitmap_centered(a->window.surface, rect, &sprite_flag,
             COLOR_WIDGET_FG);
-    } else if (state == CELL_STATE_REVEALED && type == CELL_TYPE_MINE) {
+    } else if (view == VIEW_MINE) {
         gui_surface_draw_bitmap_centered(a->window.surface, rect, &sprite_mine,
             COLOR_WIDGET_FG);
-    } else if (state == CELL_STATE_REVEALED && type == CELL_TYPE_EMPTY) {
+    } else if (view == 0) {
         dot_rect = gui_rect_make(rect.x + rect.width / 2 - 1, rect.y + rect.height / 2, 2, 1);
         gui_surface_draw_rect(a->window.surface, dot_rect, COLOR_WIDGET_FG);
-    } else if (state == CELL_STATE_REVEALED) {
-        num_str[0] = '0' + type;
+    } else if (view < VIEW_MINE) {
+        num_str[0] = '0' + view;
         num_rect = gui_rect_make(rect.x + 1, rect.y, rect.width - 1, rect.height);
-
         gui_surface_draw_str_cc(a->window.surface, num_rect, font_8x8,
             num_str, COLOR_WIDGET_FG, COLOR_WIDGET_BG);
     }
@@ -144,154 +98,40 @@ draw_cell(widget_st *widget)
     gui_wm_render_window_region(&a->window, rect);
 }
 
+/* Redraw the cells that look different now */
 static void
-update_cell(int col, int row, uint8_t type, uint8_t state)
-{
-    app_state_st *a = app_state;
-
-    a->cell_type[col][row] = type;
-    a->cell_state[col][row] = state;
-    draw_cell(&a->cell_widgets[row * GRID_COLS + col]);
-}
-
-static void
-update_all_mines(uint8_t state)
+draw_changes(void)
 {
     app_state_st *a = app_state;
 
     for (int row = 0; row < GRID_ROWS; ++row) {
         for (int col = 0; col < GRID_COLS; ++col) {
-            if (a->cell_type[col][row] == CELL_TYPE_MINE) {
-                update_cell(col, row, CELL_TYPE_MINE, state);
+            if (a->shown[col][row] != rust_mines_view(col, row)) {
+                draw_cell(&a->cell_widgets[row * GRID_COLS + col]);
             }
         }
     }
-}
-
-static void
-clear_cells(void)
-{
-    for (int row = 0; row < GRID_ROWS; ++row) {
-        for (int col = 0; col < GRID_COLS; ++col) {
-            update_cell(col, row, CELL_TYPE_EMPTY, CELL_STATE_HIDDEN);
-        }
-    }
-}
-
-static void
-place_mines(int except_col, int except_row)
-{
-    app_state_st *a = app_state;
-    int remaining = MINE_COUNT;
-
-    while (remaining > 0) {
-        int col = rand() % GRID_COLS;
-        int row = rand() % GRID_ROWS;
-
-        if (col == except_col && row == except_row) {
-            continue;
-        }
-
-        if (a->cell_type[col][row] != CELL_TYPE_MINE) {
-            a->cell_type[col][row] = CELL_TYPE_MINE;
-            --remaining;
-        }
-    }
-}
-
-static int
-get_game_state(void)
-{
-    app_state_st *a = app_state;
-
-    for (int row = 0; row < GRID_ROWS; ++row) {
-        for (int col = 0; col < GRID_COLS; ++col) {
-            if (a->cell_type[col][row] == CELL_TYPE_MINE &&
-                a->cell_state[col][row] == CELL_STATE_REVEALED) {
-                return GAME_STATE_LOST;
-            }
-        }
-    }
-
-    if (count_cells_by_state(CELL_STATE_REVEALED) == (GRID_CELL_COUNT - MINE_COUNT)) {
-        return GAME_STATE_WON;
-    }
-
-    return GAME_STATE_PLAYING;
 }
 
 static void
 update_status(void)
 {
-    int state = get_game_state();
+    int state = rust_mines_state();
 
     if (state == GAME_STATE_LOST) {
         gui_status_set("Game Over! Press any cell to start a new game");
     } else if (state == GAME_STATE_WON) {
         gui_status_set("You Win! Press any cell to start a new game");
     } else {
-        size_t flagged_count = count_cells_by_state(CELL_STATE_FLAGGED);
-        size_t remaining = MINE_COUNT > flagged_count ? MINE_COUNT - flagged_count : 0;
-
-        gui_status_set("Remaining mines: %u", remaining);
+        gui_status_set("Remaining mines: %u", rust_mines_remaining());
     }
 }
 
 static void
 restart_game(void)
 {
-    clear_cells();
-    update_status();
-}
-
-static void
-reveal_adjacent_cells(int col, int row)
-{
-    for (int dy = -1; dy <= 1; dy++) {
-        for (int dx = -1; dx <= 1; dx++) {
-            if (dx == 0 && dy == 0) {
-                continue;
-            }
-
-            reveal_cell(col + dx, row + dy);
-        }
-    }
-}
-
-static void
-reveal_cell(int col, int row)
-{
-    app_state_st *a = app_state;
-
-    if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) {
-        return;
-    }
-
-    if (a->cell_state[col][row] != CELL_STATE_HIDDEN) {
-        return;
-    }
-
-    if (count_cells_by_state(CELL_STATE_REVEALED) == 0) {
-        place_mines(col, row);
-    }
-
-    if (a->cell_type[col][row] == CELL_TYPE_MINE) {
-        update_all_mines(CELL_STATE_REVEALED);
-        update_status();
-        return;
-    };
-
-    int adjacent_mine_count = count_adjacent_mines(col, row);
-    update_cell(col, row, adjacent_mine_count, CELL_STATE_REVEALED);
-
-    if (adjacent_mine_count == 0) {
-        reveal_adjacent_cells(col, row);
-    }
-
-    if (get_game_state() == GAME_STATE_WON) {
-        update_all_mines(CELL_STATE_FLAGGED);
-    }
-
+    rust_mines_restart();
+    draw_changes();
     update_status();
 }
 
@@ -304,44 +144,27 @@ on_cell_pointer_down(widget_st *widget, event_st event _unsd, point_st pos _unsd
 static void
 on_cell_pointer_up(widget_st *widget, event_st event _unsd, point_st pos _unsd)
 {
-    app_state_st *a = app_state;
-
-    if (get_game_state() != GAME_STATE_PLAYING) {
+    if (rust_mines_state() != GAME_STATE_PLAYING) {
         restart_game();
         return;
     }
 
-    int idx = widget->tag1;
-    int col = idx % GRID_COLS;
-    int row = idx / GRID_COLS;
-
-    if (a->cell_state[col][row] != CELL_STATE_HIDDEN) {
-        return;
-    }
-
-    reveal_cell(col, row);
+    rust_mines_reveal(widget->tag1 % GRID_COLS, widget->tag1 / GRID_COLS);
+    draw_changes();
+    draw_cell(widget);
+    update_status();
 }
 
 static void
 on_cell_pointer_alt(widget_st *widget, event_st event _unsd, point_st pos _unsd)
 {
-    app_state_st *a = app_state;
-
-    if (get_game_state() != GAME_STATE_PLAYING) {
+    if (rust_mines_state() != GAME_STATE_PLAYING) {
         return;
     }
 
-    int idx = widget->tag1;
-    int col = idx % GRID_COLS;
-    int row = idx / GRID_COLS;
-
-    if (a->cell_state[col][row] == CELL_STATE_HIDDEN) {
-        update_cell(col, row, a->cell_type[col][row], CELL_STATE_FLAGGED);
-        update_status();
-    } else if (a->cell_state[col][row] == CELL_STATE_FLAGGED) {
-        update_cell(col, row, a->cell_type[col][row], CELL_STATE_HIDDEN);
-        update_status();
-    }
+    rust_mines_toggle_flag(widget->tag1 % GRID_COLS, widget->tag1 / GRID_COLS);
+    draw_changes();
+    update_status();
 }
 
 static void
@@ -429,6 +252,7 @@ init_app(void)
         return E_NOT_ENOUGH_MEMORY;
     }
 
+    memset(app_state, 0, sizeof(app_state_st));
     init_window();
     init_grid();
 

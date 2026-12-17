@@ -4,9 +4,13 @@
  * Distributed under the terms of GPL-2 License
  *
  * File: snake.c - Snake game
+ *
+ * The rules are written in Rust (rust/snake.rs), this file draws the
+ * board and passes on the arrow keys.
  */
 
 #include <gui.h>
+#include <rust.h>
 
 enum {
     CELL_TYPE_FLOOR = 0,
@@ -33,14 +37,6 @@ enum {
 };
 
 typedef struct {
-    int x, y;
-} coords_st;
-
-typedef enum {
-    DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT
-} dir_et;
-
-typedef struct {
     uint8_t window_pixels[WINDOW_WIDTH * WINDOW_HEIGHT];
     surface_st window_surface;
     window_st window;
@@ -51,20 +47,10 @@ typedef struct {
 
     grid_st grid;
 
-    uint8_t cells[GRID_COLS][GRID_ROWS];
+    uint8_t shown[GRID_COLS][GRID_ROWS];  /* what is drawn on screen */
     uint8_t cell_colors[CELL_TYPE_COUNT];
 
-    struct {
-        coords_st coords[GRID_COLS * GRID_ROWS];
-        coords_st *head;
-        coords_st *tail;
-        int grow;
-    } body;
-
-    dir_et prev_dir, next_dir;
-
-    int score;
-    int best_score;
+    unsigned ticks;
     int game_paused;
 } app_state_st;
 
@@ -74,145 +60,54 @@ static void
 update_status(void)
 {
     app_state_st *a = app_state;
-
     const char *msg = a->game_paused ? "  \xb3  Press 'p' to resume" : "";
 
-    gui_status_set("Score: %d  Best: %d%s", a->score, a->best_score, msg);
+    gui_status_set("Score: %d  Best: %d%s", rust_snake_score(), rust_snake_best(), msg);
 }
 
 static void
 pause_game(void)
 {
-    app_state_st *a = app_state;
-
-    a->game_paused = 1;
+    app_state->game_paused = 1;
     update_status();
 }
 
 static void
 resume_game(void)
 {
-    app_state_st *a = app_state;
-
-    a->game_paused = 0;
+    app_state->game_paused = 0;
     update_status();
-}
-
-static void
-set_region(int x, int y, int w, int h, uint8_t val)
-{
-    app_state_st *a = app_state;
-
-    for (int j = 0; j < h; ++j) {
-        for (int i = 0; i < w; ++i) {
-            a->cells[x + i][y + j] = val;
-        }
-    }
-}
-
-static void
-clear_board(void)
-{
-    set_region(0, 0, GRID_COLS, GRID_ROWS, CELL_TYPE_FLOOR);
 }
 
 static void
 draw_cell(int x, int y)
 {
     app_state_st *a = app_state;
-
-    uint8_t val = a->cells[x][y];
     rect_st r = gui_grid_cell_rect(&a->grid, x, y);
-    gui_surface_draw_rect(a->window.surface, r, a->cell_colors[val]);
+
+    a->shown[x][y] = rust_snake_cell(x, y);
+    gui_surface_draw_rect(a->window.surface, r, a->cell_colors[a->shown[x][y] % CELL_TYPE_COUNT]);
     gui_wm_render_window_region(&a->window, r);
 }
 
+/* Draw only the cells that changed, or all of them */
 static void
-draw_board(void)
+draw_board(int all)
 {
-    for (int j = 0; j < GRID_ROWS; ++j) {
-        for (int i = 0; i < GRID_COLS; ++i) {
-            draw_cell(i, j);
+    for (int y = 0; y < GRID_ROWS; ++y) {
+        for (int x = 0; x < GRID_COLS; ++x) {
+            if (all || app_state->shown[x][y] != rust_snake_cell(x, y)) {
+                draw_cell(x, y);
+            }
         }
     }
 }
 
 static void
-add_fruit(void) {
-    app_state_st *a = app_state;
-    coords_st c;
-
-    do {
-        c.x = rand() % GRID_COLS;
-        c.y = rand() % GRID_ROWS;
-    } while (a->cells[c.x][c.y] != CELL_TYPE_FLOOR);
-
-    a->cells[c.x][c.y] = CELL_TYPE_FRUIT;
-    draw_cell(c.x, c.y);
-}
-
-static coords_st
-move_head(coords_st head)
-{
-    app_state_st *a = app_state;
-
-    switch (a->next_dir) {
-    case DIR_UP:    head.y--; break;
-    case DIR_DOWN:  head.y++; break;
-    case DIR_LEFT:  head.x--; break;
-    case DIR_RIGHT: head.x++; break;
-    }
-
-    return head;
-}
-
-static void
-move_snake(coords_st next_head)
-{
-    app_state_st *a = app_state;
-
-    if (a->body.grow) {
-        ++a->body.tail;
-        --a->body.grow;
-        update_status();
-    } else {
-        a->cells[a->body.tail->x][a->body.tail->y] = CELL_TYPE_FLOOR;
-        draw_cell(a->body.tail->x, a->body.tail->y);
-    }
-
-    for (coords_st *c = a->body.tail; c != a->body.head; --c) {
-        *c = *(c - 1);
-    }
-
-    *(a->body.head) = next_head;
-
-    a->cells[next_head.x][next_head.y] = CELL_TYPE_SNAKE;
-    draw_cell(next_head.x, next_head.y);
-}
-
-static void
 restart_game(void)
 {
-    app_state_st *a = app_state;
-
-    if (a->score > a->best_score) {
-        a->best_score = a->score;
-    }
-
-    a->score = 0;
-
-    a->body.coords[0].x = GRID_COLS / 2;
-    a->body.coords[0].y = GRID_ROWS / 2;
-    a->body.head = a->body.tail = a->body.coords;
-    a->body.grow = 7;
-
-    a->prev_dir = DIR_RIGHT;
-    a->next_dir = DIR_RIGHT;
-
-    clear_board();
-    add_fruit();
-    draw_board();
-    update_status();
+    rust_snake_restart();
+    draw_board(0);
     resume_game();
 }
 
@@ -220,61 +115,29 @@ static void
 draw_window(window_st *window)
 {
     gui_window_draw(window, COLOR_WIDGET_BG);
-    draw_board();
+    draw_board(1);
 }
 
 static void
 on_tick(window_st *window)
 {
     app_state_st *a = app_state;
-    static unsigned count = 0;
 
     if (!window->visible || a->game_paused) {
         return;
     }
 
-    ++count;
-
-    if (count < MOVE_TICKS) {
+    if (++a->ticks < MOVE_TICKS) {
         return;
     }
 
-    count = 0;
+    a->ticks = 0;
 
-    coords_st next_head = move_head(*a->body.head);
-
-    if (next_head.x < 0 || next_head.x >= GRID_COLS ||
-        next_head.y < 0 || next_head.y >= GRID_ROWS) {
-        restart_game();
-        return;
-    }
-
-    uint8_t next_block = a->cells[next_head.x][next_head.y];
-
-    if (next_block != CELL_TYPE_FRUIT && next_block != CELL_TYPE_FLOOR) {
-        restart_game();
-        return;
-    }
-
-    if (next_block == CELL_TYPE_FRUIT) {
-        a->body.grow += 2;
-        a->score += 5;
+    if (rust_snake_step() != 0) {
         update_status();
     }
 
-    move_snake(next_head);
-
-    if (next_block == CELL_TYPE_FRUIT) {
-        /* The snake fills the whole board, there's no space for another fruit */
-        if (a->body.tail - a->body.head + 1 >= GRID_COUNT) {
-            restart_game();
-            return;
-        }
-
-        add_fruit();
-    }
-
-    a->prev_dir = a->next_dir;
+    draw_board(0);
 }
 
 static void
@@ -282,21 +145,19 @@ on_keyboard(window_st *window _unsd, event_st event)
 {
     app_state_st *a = app_state;
 
-    if (event.key_code == KEY_P) {
+    switch (event.key_code) {
+    case KEY_P:
         if (a->game_paused) {
             resume_game();
         } else {
             pause_game();
         }
-        return;
+        break;
+    case KEY_UP: rust_snake_turn(0); break;
+    case KEY_DOWN: rust_snake_turn(1); break;
+    case KEY_LEFT: rust_snake_turn(2); break;
+    case KEY_RIGHT: rust_snake_turn(3); break;
     }
-
-    int key = event.key_code;
-
-    if (key == KEY_UP && a->prev_dir != DIR_DOWN) a->next_dir = DIR_UP;
-    else if (key == KEY_DOWN && a->prev_dir != DIR_UP) a->next_dir = DIR_DOWN;
-    else if (key == KEY_LEFT && a->prev_dir != DIR_RIGHT) a->next_dir = DIR_LEFT;
-    else if (key == KEY_RIGHT && a->prev_dir != DIR_LEFT) a->next_dir = DIR_RIGHT;
 }
 
 static void
@@ -378,6 +239,7 @@ init_app(void)
         return E_NOT_ENOUGH_MEMORY;
     }
 
+    memset(app_state, 0, sizeof(app_state_st));
     init_colors();
     init_window();
     init_grid();

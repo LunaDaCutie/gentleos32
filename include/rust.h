@@ -21,4 +21,36 @@ extern void rust_calc_reset(void);
 extern void rust_calc_press(uint8_t key);
 extern size_t rust_calc_display(char *buf, size_t size);
 
+extern void rust_2048_restart(void);
+extern int rust_2048_move(int dc, int dr);
+extern void rust_2048_clear_flash(void);
+extern uint8_t rust_2048_cell(int col, int row);
+extern int rust_2048_flashed(int col, int row);
+extern uint32_t rust_2048_score(void);
+extern uint32_t rust_2048_best(void);
+extern int rust_2048_state(void);
+
+extern void rust_snake_restart(void);
+extern int rust_snake_step(void);
+extern void rust_snake_turn(int dir);
+extern uint8_t rust_snake_cell(int x, int y);
+extern int rust_snake_score(void);
+extern int rust_snake_best(void);
+
+extern void rust_tetris_restart(void);
+extern void rust_tetris_tick(void);
+extern int rust_tetris_move(int dy, int dx, int dr);
+extern void rust_tetris_drop(void);
+extern int rust_tetris_cell(int row, int col);
+extern uint32_t rust_tetris_score(void);
+extern uint32_t rust_tetris_best(void);
+extern int rust_tetris_over(void);
+
+extern void rust_mines_restart(void);
+extern void rust_mines_reveal(int col, int row);
+extern void rust_mines_toggle_flag(int col, int row);
+extern uint8_t rust_mines_view(int col, int row);
+extern int rust_mines_state(void);
+extern uint32_t rust_mines_remaining(void);
+
 #endif

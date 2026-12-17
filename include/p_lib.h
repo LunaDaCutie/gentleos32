@@ -30,6 +30,7 @@ extern void song_init_notes(file_st *song);
 extern uint32_t song_get_total_ticks(const note_st *notes);
 /* lib/string.c */
 extern void *memcpy(void *dest, const void *src, size_t n);
+extern void *memmove(void *dest, const void *src, size_t n);
 extern void *memset(void *dest, int c, size_t n);
 extern int32_t strcmp(const char *s1, const char *s2);
 extern int32_t strncmp(const char *s1, const char *s2, size_t n);
