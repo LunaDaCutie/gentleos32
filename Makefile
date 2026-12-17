@@ -26,7 +26,7 @@ KERNEL_LOMEM_LD := $(BASEDIR)/misc/kernel-lomem.ld
 KERNEL_ASFLAGS  :=
 
 KERNEL_CPPFLAGS :=
-KERNEL_CFLAGS   := -std=c11 -m32 -march=i386 -O2 \
+KERNEL_CFLAGS   := -std=c11 -m32 -march=i586 -O2 \
                    -ffreestanding -fno-stack-protector -fno-pic \
                    -Wall -Wextra -pedantic \
                    -I$(BASEDIR)/include \
@@ -46,7 +46,7 @@ KERNEL_OBJS     := $(patsubst %.c,$(BUILDDIR)/%.o,$(KERNEL_C_SRCS)) \
 KERNEL_DEPS     := $(KERNEL_OBJS:.o=.d)
 
 
-BOOT_CFLAGS     := -std=c11 -m16 -march=i386 -Os \
+BOOT_CFLAGS     := -std=c11 -m16 -march=i586 -Os \
                    -ffreestanding -fno-stack-protector -fno-pic \
                    -fno-asynchronous-unwind-tables \
                    -Wall -Wextra -pedantic \

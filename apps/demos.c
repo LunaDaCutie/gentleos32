@@ -6,7 +6,7 @@
  *                 the pseudo 3D arcade games
  *
  * Everything is done with integers and lookup tables, so that the demos stay
- * watchable even on a 386 without a math coprocessor. The demos draw shades
+ * watchable even on an old Pentium, using integer math only. The demos draw shades
  * into a small buffer, which is then dithered to 10 colors: black, white, and
  * the 8 palette slots of the wallpaper, borrowed while the window is active.
  */

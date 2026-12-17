@@ -6,7 +6,7 @@
  *
  * The logo is drawn only once, with stripes of 12 palette slots. The rainbow
  * flows by changing the colors of those slots, which costs almost nothing,
- * so the animation is smooth even on a 386.
+ * so the animation is smooth even on an old Pentium.
  */
 
 #include <gui.h>

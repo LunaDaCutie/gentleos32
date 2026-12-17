@@ -2,6 +2,33 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## 0.0.1e - 2026-12-17
+
+### Changed
+
+- The minimum CPU is now an Intel Pentium (i586) or a compatible CPU. This
+  prepares for writing parts of the OS in Rust, whose x86 support starts at
+  the Pentium. The OS is now built for the Pentium, which also lets the
+  compiler use its faster instructions
+
+### No longer supported
+
+These CPUs are older than the Pentium, and GentleOS/32 is no longer built
+or tested for them. It may still start on some of them, but it is not
+expected to work:
+
+- Intel 80386 (386DX, 386SX, 386SL, 376)
+- Intel 80486 (486DX, 486SX, 486DX2, 486DX4, 486SL)
+- AMD Am386 and Am486, and the AMD 5x86 (a 486-class CPU)
+- Cyrix Cx486SLC, Cx486DLC, Cx486 and the Cyrix 5x86 (486-class)
+- IBM 386SLC, 486SLC and 486BL (Blue Lightning)
+- Texas Instruments TI486SXL
+- UMC U5S and U5D
+- NexGen Nx586 (lacks some Pentium instructions)
+
+Pentium OverDrive chips in 486 boards, and later CPUs such as the Pentium
+MMX, Pentium Pro, AMD K5 and K6, and the Cyrix 6x86, are supported.
+
 ## 0.0.1da - 2026-12-17
 
 ### Added

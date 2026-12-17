@@ -36,8 +36,8 @@ its colors to the wallpaper. Turn it on or off in **Apps > Settings**.
 ## Demos
 
 Graphics demos in the style of the old demoscene and of the pseudo 3D arcade
-games, made to run even on a 386. Open **Apps > Demos**, change the demo with
-the arrow keys, and press **D** for low detail on slow machines.
+games, made to run even on an old Pentium. Open **Apps > Demos**, change the
+demo with the arrow keys, and press **D** for low detail on slow machines.
 
 | | |
 |---|---|
