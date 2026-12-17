@@ -4,9 +4,13 @@
  * Distributed under the terms of GPL-2 License
  *
  * File: blackjack.c - Blackjack game
+ *
+ * The rules are written in Rust (rust/blackjack.rs), this file draws the
+ * cards and the buttons.
  */
 
 #include <feat.h>
+#include <rust.h>
 
 enum {
     SPACING = 10,
@@ -38,8 +42,8 @@ enum {
 };
 
 enum {
-    STATE_PLAYING = 0,
-    STATE_OVER = 1,
+    PLAYER = 0,
+    DEALER = 1,
 };
 
 typedef struct {
@@ -56,73 +60,9 @@ typedef struct {
 
     card_game_st game;
 
-    card_t deck[CARD_DECK_SIZE];
-    int deck_pos;
-
-    card_t player_hand[HAND_SIZE_MAX];
-    int player_hand_count;
-
-    card_t dealer_hand[HAND_SIZE_MAX];
-    int dealer_hand_count;
-
-    const char *status_msg;
-    int game_state;
-    int wins;
-    int losses;
 } app_state_st;
 
 static app_state_st *app_state = NULL;
-
-static void
-shuffle_deck(void)
-{
-    app_state_st *a = app_state;
-
-    a->deck_pos = 0;
-    card_deck_init(a->deck, CARD_DECK_SIZE);
-    card_deck_shuffle(a->deck, CARD_DECK_SIZE);
-}
-
-static card_t
-deal_card(void)
-{
-    app_state_st *a = app_state;
-
-    return a->deck[a->deck_pos++];
-}
-
-static int
-hand_score(card_t *hand, int count)
-{
-    int score = 0;
-    int aces = 0;
-
-    for (int i = 0; i < count; ++i) {
-        int rank = CARD_RANK(hand[i]);
-
-        if (rank == 0) {
-            score += 11;
-            aces++;
-        } else if (rank >= 10) {
-            score += 10;
-        } else {
-            score += rank + 1;
-        }
-    }
-
-    while (score > 21 && aces > 0) {
-        score -= 10;
-        aces--;
-    }
-
-    return score;
-}
-
-static int
-is_blackjack(card_t *hand, int count)
-{
-    return count == 2 && hand_score(hand, count) == 21;
-}
 
 static void
 draw_card(int x, int y, card_t card, int face_up)
@@ -137,18 +77,18 @@ draw_card(int x, int y, card_t card, int face_up)
 }
 
 static void
-draw_hand(card_t *hand)
+draw_hand(int who)
 {
     app_state_st *a = app_state;
-    int is_player = (hand == a->player_hand);
-    int count = is_player ? a->player_hand_count : a->dealer_hand_count;
-    int y = is_player ? CARDS_PLAYER_Y : CARDS_DEALER_Y;
-    int all_face_up = is_player || a->game_state == STATE_OVER;
-
+    int count = rust_blackjack_count(who);
+    int y = who == PLAYER ? CARDS_PLAYER_Y : CARDS_DEALER_Y;
+    int all_face_up = who == PLAYER || rust_blackjack_over();
     rect_st r = gui_rect_make(CARDS_X, y, CARDS_WIDTH, CARD_HEIGHT);
+
     gui_surface_draw_rect(a->window.surface, r, COLOR_WIDGET_BG);
 
     int step = CARD_WIDTH + CARD_SPACING;
+
     if (count > 1) {
         int max_step = (CARDS_WIDTH - CARD_WIDTH) / (count - 1);
         step = MIN(step, max_step);
@@ -156,7 +96,7 @@ draw_hand(card_t *hand)
 
     for (int i = 0; i < count; i++) {
         int x = CARDS_X + i * step;
-        draw_card(x, y, hand[i], all_face_up || i == 0);
+        draw_card(x, y, rust_blackjack_card(who, i), all_face_up || i == 0);
     }
 
     gui_wm_render_window_region(&a->window, r);
@@ -166,10 +106,11 @@ static void
 update_buttons(void)
 {
     app_state_st *a = app_state;
+    int over = rust_blackjack_over();
 
-    a->hit_button.hidden = a->game_state == STATE_OVER;
-    a->stand_button.hidden = a->game_state == STATE_OVER;
-    a->deal_button.hidden = a->game_state == STATE_PLAYING;
+    a->hit_button.hidden = over;
+    a->stand_button.hidden = over;
+    a->deal_button.hidden = !over;
 
     rect_st r = gui_rect_make(1, BUTTONS_Y, WINDOW_WIDTH - 2, BUTTON_HEIGHT);
     gui_surface_draw_rect(a->window.surface, r, COLOR_WIDGET_BG);
@@ -184,28 +125,22 @@ update_buttons(void)
 static void
 update_status(void)
 {
-    app_state_st *a = app_state;
-    int player_score = hand_score(a->player_hand, a->player_hand_count);
-    int dealer_score = hand_score(a->dealer_hand, a->dealer_hand_count);
-
-    if (a->game_state == STATE_PLAYING) {
+    if (!rust_blackjack_over()) {
         gui_status_set("Dealer: ?  You:%2d  \xb3  W:%d  L:%d",
-        player_score, a->wins, a->losses);
+            rust_blackjack_score(PLAYER), rust_blackjack_wins(), rust_blackjack_losses());
     } else {
         gui_status_set("Dealer:%2d  You:%2d  \xb3  %s  \xb3  W:%d  L:%d",
-            dealer_score, player_score, a->status_msg, a->wins, a->losses);
+            rust_blackjack_score(DEALER), rust_blackjack_score(PLAYER),
+            rust_blackjack_message(), rust_blackjack_wins(), rust_blackjack_losses());
     }
 }
 
+/* Show everything after a move */
 static void
-end_game(const char *msg)
+update_all(void)
 {
-    app_state_st *a = app_state;
-
-    a->game_state = STATE_OVER;
-    a->status_msg = msg;
-
-    draw_hand(a->dealer_hand);
+    draw_hand(PLAYER);
+    draw_hand(DEALER);
     update_buttons();
     update_status();
 }
@@ -213,121 +148,38 @@ end_game(const char *msg)
 static void
 restart_game(void)
 {
-    app_state_st *a = app_state;
-
-    shuffle_deck();
-
-    a->player_hand_count = 0;
-    a->dealer_hand_count = 0;
-
-    a->player_hand[a->player_hand_count++] = deal_card();
-    a->dealer_hand[a->dealer_hand_count++] = deal_card();
-    a->player_hand[a->player_hand_count++] = deal_card();
-    a->dealer_hand[a->dealer_hand_count++] = deal_card();
-
-    a->game_state = STATE_PLAYING;
-    update_buttons();
-    draw_hand(a->player_hand);
-    draw_hand(a->dealer_hand);
-
-    int player_blackjack = is_blackjack(a->player_hand, a->player_hand_count);
-    int dealer_blackjack = is_blackjack(a->dealer_hand, a->dealer_hand_count);
-
-    if (player_blackjack && dealer_blackjack) {
-        end_game("Both Blackjack! Push");
-    } else if (player_blackjack) {
-        a->wins++;
-        end_game("Blackjack! You win!");
-    } else if (dealer_blackjack) {
-        a->losses++;
-        end_game("Dealer Blackjack!");
-    } else {
-        update_status();
-    }
-}
-
-static void
-player_stand(void)
-{
-    app_state_st *a = app_state;
-    int dealer_score = hand_score(a->dealer_hand, a->dealer_hand_count);
-    int player_score = hand_score(a->player_hand, a->player_hand_count);
-
-    while (dealer_score < 17 && a->dealer_hand_count < HAND_SIZE_MAX) {
-        a->dealer_hand[a->dealer_hand_count++] = deal_card();
-        dealer_score = hand_score(a->dealer_hand, a->dealer_hand_count);
-    }
-
-    if (dealer_score > 21) {
-        a->wins++;
-        end_game("Dealer busts! You win!");
-    } else if (player_score > dealer_score) {
-        a->wins++;
-        end_game("You win!");
-    } else if (dealer_score > player_score) {
-        a->losses++;
-        end_game("Dealer wins");
-    } else {
-        end_game("Push!");
-    }
-}
-
-static void
-player_hit(void)
-{
-    app_state_st *a = app_state;
-
-    if (a->player_hand_count >= HAND_SIZE_MAX) {
-        return;
-    }
-
-    a->player_hand[a->player_hand_count++] = deal_card();
-    draw_hand(a->player_hand);
-
-    int score = hand_score(a->player_hand, a->player_hand_count);
-
-    if (score > 21) {
-        a->losses++;
-        end_game("Bust! You lose");
-    } else if (score == 21) {
-        player_stand();
-    } else {
-        update_status();
-    }
+    rust_blackjack_restart();
+    update_all();
 }
 
 static void
 on_hit_button(widget_st *widget, event_st event, point_st pos)
 {
-    app_state_st *a = app_state;
-
     gui_button_on_pointer_up(widget, event, pos);
 
-    if (a->game_state == STATE_PLAYING) {
-        player_hit();
+    if (!rust_blackjack_over()) {
+        rust_blackjack_hit();
+        update_all();
     }
 }
 
 static void
 on_stand_button(widget_st *widget, event_st event, point_st pos)
 {
-    app_state_st *a = app_state;
-
     gui_button_on_pointer_up(widget, event, pos);
 
-    if (a->game_state == STATE_PLAYING) {
-        player_stand();
+    if (!rust_blackjack_over()) {
+        rust_blackjack_stand();
+        update_all();
     }
 }
 
 static void
 on_deal_button(widget_st *widget, event_st event, point_st pos)
 {
-    app_state_st *a = app_state;
-
     gui_button_on_pointer_up(widget, event, pos);
 
-    if (a->game_state == STATE_OVER) {
+    if (rust_blackjack_over()) {
         restart_game();
     }
 }
@@ -340,8 +192,8 @@ draw_window(window_st *window)
     gui_window_draw(window, COLOR_WIDGET_BG);
     gui_surface_draw_h_seg(window->surface, 1, DIVIDER_Y, WINDOW_WIDTH - 2, COLOR_BORDER);
 
-    draw_hand(a->player_hand);
-    draw_hand(a->dealer_hand);
+    draw_hand(PLAYER);
+    draw_hand(DEALER);
 
     gui_widget_draw(&a->hit_button);
     gui_widget_draw(&a->stand_button);

@@ -4,10 +4,14 @@
  * Distributed under the terms of GPL-2 License
  *
  * File: pairs.c - Pair matching / Memory game
+ *
+ * The rules are written in Rust (rust/pairs.rs), this file draws the
+ * cards and passes on the clicks.
  */
 
 #include "lib.h"
 #include <gui.h>
+#include <rust.h>
 
 enum {
     GRID_CELL_WIDTH = 36,
@@ -41,13 +45,7 @@ typedef struct {
 
     grid_st grid;
 
-    uint8_t button_icons[GRID_CELL_COUNT];
-    uint8_t button_states[GRID_CELL_COUNT];
-
-    int first_pick;
-    int second_pick;
-    int tries;
-    int matched_count;
+    uint8_t shown[GRID_CELL_COUNT];     /* what is drawn on screen */
     unsigned waiting;
 } app_state_st;
 
@@ -78,73 +76,44 @@ static bitmap_st *icons[PAIR_COUNT] = {
 };
 
 enum {
-    BUTTON_STATE_HIDDEN = 0,
-    BUTTON_STATE_REVEALED = 1,
-    BUTTON_STATE_MATCHED = 2,
+    FACE_DOWN = 0xff,
+    PICK_MISMATCH = 2,
 };
-
-static void
-shuffle_icons(void)
-{
-    app_state_st *a = app_state;
-    uint8_t deck[GRID_CELL_COUNT];
-
-    for (int i = 0; i < PAIR_COUNT; i++) {
-        deck[i * 2] = i;
-        deck[i * 2 + 1] = i;
-    }
-
-    for (int i = GRID_CELL_COUNT - 1; i > 0; i--) {
-        int j = rand() % (i + 1);
-        uint8_t tmp = deck[i];
-        deck[i] = deck[j];
-        deck[j] = tmp;
-    }
-
-    for (int i = 0; i < GRID_CELL_COUNT; i++) {
-        a->button_icons[i] = deck[i];
-    }
-}
 
 static void
 draw_button(widget_st *widget)
 {
     app_state_st *a = app_state;
-
     int idx = widget->tag1;
-    uint8_t state = a->button_states[idx];
+    uint8_t icon = rust_pairs_icon(idx);
     rect_st rect = widget->rect;
     int pressed = widget->window->pressed_widget == widget && !a->waiting;
 
-    if (state == BUTTON_STATE_HIDDEN && !pressed) {
-        gui_surface_draw_rect(a->window.surface, rect, COLOR_WIDGET_BG);
-    } else if (state == BUTTON_STATE_HIDDEN && pressed) {
-        gui_surface_draw_rect(a->window.surface, rect, COLOR_WIDGET_SEL_BG);
+    a->shown[idx] = icon;
+
+    if (icon == FACE_DOWN) {
+        gui_surface_draw_rect(a->window.surface, rect,
+            pressed ? COLOR_WIDGET_SEL_BG : COLOR_WIDGET_BG);
     } else {
         gui_surface_draw_rect(a->window.surface, rect, COLOR_WIDGET_BG);
-        gui_surface_draw_bitmap_centered(a->window.surface, rect, icons[a->button_icons[idx]],
+        gui_surface_draw_bitmap_centered(a->window.surface, rect, icons[icon % PAIR_COUNT],
             COLOR_WIDGET_FG);
     }
 
     gui_wm_render_window_region(&a->window, rect);
 }
 
+/* Redraw the cards that changed */
 static void
-reveal_icon(int idx)
+draw_changes(void)
 {
     app_state_st *a = app_state;
 
-    a->button_states[idx] = BUTTON_STATE_REVEALED;
-    draw_button(&a->buttons[idx]);
-}
-
-static void
-hide_icon(int idx)
-{
-    app_state_st *a = app_state;
-
-    a->button_states[idx] = BUTTON_STATE_HIDDEN;
-    draw_button(&a->buttons[idx]);
+    for (int i = 0; i < GRID_CELL_COUNT; i++) {
+        if (a->shown[i] != rust_pairs_icon(i)) {
+            draw_button(&a->buttons[i]);
+        }
+    }
 }
 
 static void
@@ -157,31 +126,19 @@ update_status(void)
         return;
     }
 
-    if (a->matched_count == PAIR_COUNT) {
-        gui_status_set("You won after %d tries! Click to play again", a->tries);
+    if (rust_pairs_won()) {
+        gui_status_set("You won after %d tries! Click to play again", rust_pairs_tries());
     } else {
-        gui_status_set("Tries: %d", a->tries);
+        gui_status_set("Tries: %d", rust_pairs_tries());
     }
 }
 
 static void
 restart_game(void)
 {
-    app_state_st *a = app_state;
-
-    shuffle_icons();
-
-    a->first_pick = -1;
-    a->second_pick = -1;
-    a->tries = 0;
-    a->matched_count = 0;
-    a->waiting = 0;
-
-    for (int i = 0; i < GRID_CELL_COUNT; i++) {
-        a->button_states[i] = BUTTON_STATE_HIDDEN;
-        draw_button(&a->buttons[i]);
-    }
-
+    app_state->waiting = 0;
+    rust_pairs_restart();
+    draw_changes();
     update_status();
 }
 
@@ -190,22 +147,12 @@ on_tick(window_st *window _unsd)
 {
     app_state_st *a = app_state;
 
-    if (!a->waiting) {
+    if (!a->waiting || --a->waiting) {
         return;
     }
 
-    if (--a->waiting) {
-        return;
-    }
-
-    hide_icon(a->first_pick);
-    a->first_pick = -1;
-
-    hide_icon(a->second_pick);
-    a->second_pick = -1;
-
-    a->waiting = 0;
-
+    rust_pairs_hide_mismatch();
+    draw_changes();
     update_status();
 }
 
@@ -214,7 +161,7 @@ on_cell_pointer_up(widget_st *widget, event_st event _unsd, point_st pos _unsd)
 {
     app_state_st *a = app_state;
 
-    if (a->matched_count == PAIR_COUNT) {
+    if (rust_pairs_won()) {
         restart_game();
         return;
     }
@@ -223,32 +170,12 @@ on_cell_pointer_up(widget_st *widget, event_st event _unsd, point_st pos _unsd)
         return;
     }
 
-    int idx = widget->tag1;
-
-    if (a->button_states[idx] != BUTTON_STATE_HIDDEN) {
-        return;
-    }
-
-    if (a->first_pick == -1) {
-        a->first_pick = idx;
-        reveal_icon(a->first_pick);
-        return;
-    }
-
-    a->second_pick = idx;
-    reveal_icon(a->second_pick);
-    a->tries++;
-
-    if (a->button_icons[a->first_pick] == a->button_icons[a->second_pick]) {
-        a->button_states[a->first_pick] = BUTTON_STATE_MATCHED;
-        a->button_states[a->second_pick] = BUTTON_STATE_MATCHED;
-        a->first_pick = -1;
-        a->second_pick = -1;
-        a->matched_count++;
-    } else {
+    if (rust_pairs_pick(widget->tag1) == PICK_MISMATCH) {
         a->waiting = MISMATCH_TICKS;
     }
 
+    draw_changes();
+    draw_button(widget);
     update_status();
 }
 
@@ -337,6 +264,7 @@ init_app(void)
         return E_NOT_ENOUGH_MEMORY;
     }
 
+    memset(app_state, 0, sizeof(app_state_st));
     init_window();
     init_grid();
 

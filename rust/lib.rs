@@ -11,10 +11,13 @@
 
 use core::panic::PanicInfo;
 
+mod blackjack;
 mod calc;
 mod game2048;
 mod mines;
+mod notepad;
 mod os;
+mod pairs;
 mod snake;
 mod tetris;
 

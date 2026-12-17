@@ -4,11 +4,13 @@
  *
  * File: notepad.c - Simple text editor
  *
- * The text is kept in memory only, there is no saving yet. Long lines
- * wrap at the edge of the window.
+ * The text and its editing are written in Rust (rust/notepad.rs), this
+ * file draws the window and passes on the keys. The text is kept in memory
+ * only, there is no saving yet. Long lines wrap at the edge of the window.
  */
 
 #include <gui.h>
+#include <rust.h>
 
 enum {
     PADDING = 6,
@@ -29,8 +31,12 @@ enum {
     WINDOW_HEIGHT = INFO_Y + INFO_H + PADDING,
 
     TEXT_MAX = 8000,
-    LINES_MAX = TEXT_MAX + 1,
     TAB_SPACES = 4,
+
+    MOVE_LEFT = 0,
+    MOVE_RIGHT = 1,
+    MOVE_HOME = 2,
+    MOVE_END = 3,
 };
 
 typedef struct {
@@ -42,99 +48,23 @@ typedef struct {
     widget_st close_button;
     widget_st *widgets[2];
 
-    char text[TEXT_MAX];
-    int len;
-    int cursor;
-    int top;                /* first line shown */
-
-    /* Start of every line on screen, with long lines wrapped */
-    uint16_t line_starts[LINES_MAX];
-    int lines;
+    int top;                /* first row shown */
 } app_state_st;
 
 static app_state_st *app_state = NULL;
-
-/* Move n chars from src to dst, the two may overlap */
-static void
-move_chars(char *dst, const char *src, int n)
-{
-    int i;
-
-    if (dst < src) {
-        for (i = 0; i < n; ++i) {
-            dst[i] = src[i];
-        }
-    } else {
-        for (i = n - 1; i >= 0; --i) {
-            dst[i] = src[i];
-        }
-    }
-}
-
-static void
-find_lines(void)
-{
-    app_state_st *a = app_state;
-    int i, col = 0;
-
-    a->lines = 1;
-    a->line_starts[0] = 0;
-
-    for (i = 0; i < a->len; ++i) {
-        /* A full row wraps, the rest of the line goes on the next one */
-        if (col == COLS) {
-            a->line_starts[a->lines++] = (uint16_t)i;
-            col = 0;
-        }
-
-        if (a->text[i] == '\n') {
-            a->line_starts[a->lines++] = (uint16_t)(i + 1);
-            col = 0;
-        } else {
-            ++col;
-        }
-    }
-}
-
-static int
-line_of(int pos)
-{
-    app_state_st *a = app_state;
-    int line = 0;
-
-    while (line + 1 < a->lines && a->line_starts[line + 1] <= pos) {
-        ++line;
-    }
-
-    return line;
-}
-
-static int
-line_end(int line)
-{
-    app_state_st *a = app_state;
-
-    if (line + 1 >= a->lines) {
-        return a->len;
-    }
-
-    /* Before the newline, or at the wrap point */
-    int next = a->line_starts[line + 1];
-
-    return a->text[next - 1] == '\n' ? next - 1 : next;
-}
 
 static void
 draw_info(void)
 {
     app_state_st *a = app_state;
     rect_st rect = gui_rect_make(PADDING, INFO_Y, WINDOW_WIDTH - 2 * PADDING, INFO_H);
-    int line = line_of(a->cursor);
+    int cursor = rust_notepad_cursor();
+    int row = rust_notepad_row_of(cursor);
     char buf[64];
 
     gui_surface_draw_rect(a->window.surface, rect, COLOR_WIDGET_BG);
-    snprintf(buf, sizeof(buf), "Ln %d, Col %d   %d/%d chars", line + 1,
-        a->cursor - a->line_starts[line] + 1, a->len, TEXT_MAX);
+    snprintf(buf, sizeof(buf), "Ln %d, Col %d   %d/%d chars", row + 1,
+        cursor - rust_notepad_row_start(row) + 1, rust_notepad_len(), TEXT_MAX);
     gui_surface_draw_str_at(a->window.surface, PADDING, INFO_Y, font_8x8, buf,
         COLOR_WIDGET_FG, COLOR_WIDGET_BG);
     gui_surface_draw_str_cr(a->window.surface, rect, 0, font_8x8,
@@ -148,25 +78,24 @@ draw_text(void)
     app_state_st *a = app_state;
     surface_st *sf = a->window.surface;
     rect_st rect = gui_rect_make(TEXT_X, TEXT_Y, TEXT_W, TEXT_H);
+    const uint8_t *text = rust_notepad_text();
+    int cursor = rust_notepad_cursor();
+    int rows = rust_notepad_rows();
     int row, i;
 
     gui_surface_draw_rect(sf, rect, COLOR_CARD_FRONT_BG);
 
-    for (row = 0; row < ROWS && a->top + row < a->lines; ++row) {
-        int line = a->top + row;
-        int end = line_end(line);
+    for (row = 0; row < ROWS && a->top + row < rows; ++row) {
+        int start = rust_notepad_row_start(a->top + row);
+        int end = rust_notepad_row_end(a->top + row);
 
-        for (i = a->line_starts[line]; i <= end; ++i) {
-            int x = TEXT_X + (i - a->line_starts[line]) * CHAR_W;
+        for (i = start; i <= end; ++i) {
+            int x = TEXT_X + (i - start) * CHAR_W;
             int y = TEXT_Y + row * CHAR_H;
-            int is_cursor = i == a->cursor && a->window.active;
-            uint8_t ch = i < end ? (uint8_t)a->text[i] : ' ';
+            int is_cursor = i == cursor && a->window.active;
+            uint8_t ch = i < end ? text[i] : ' ';
 
-            if (i == end && !is_cursor) {
-                break;
-            }
-
-            if (x + CHAR_W > TEXT_X + TEXT_W) {
+            if ((i == end && !is_cursor) || x + CHAR_W > TEXT_X + TEXT_W) {
                 break;
             }
 
@@ -179,22 +108,20 @@ draw_text(void)
     gui_wm_render_window_region(&a->window, rect);
 }
 
+/* Scroll to keep the cursor visible, and show the changes */
 static void
 update(void)
 {
     app_state_st *a = app_state;
-    int line;
+    int row = rust_notepad_row_of(rust_notepad_cursor());
 
-    find_lines();
-    line = line_of(a->cursor);
-
-    if (line < a->top) {
-        a->top = line;
-    } else if (line >= a->top + ROWS) {
-        a->top = line - ROWS + 1;
+    if (row < a->top) {
+        a->top = row;
+    } else if (row >= a->top + ROWS) {
+        a->top = row - ROWS + 1;
     }
 
-    a->top = MAX(0, MIN(a->top, a->lines - 1));
+    a->top = MAX(0, MIN(a->top, rust_notepad_rows() - 1));
 
     draw_text();
     draw_info();
@@ -203,84 +130,28 @@ update(void)
 static void
 insert(char ch)
 {
-    app_state_st *a = app_state;
-
-    if (a->len >= TEXT_MAX) {
+    if (!rust_notepad_insert((uint8_t)ch)) {
         gui_status_set("Notepad is full");
-        return;
     }
-
-    move_chars(a->text + a->cursor + 1, a->text + a->cursor, a->len - a->cursor);
-    a->text[a->cursor++] = ch;
-    ++a->len;
-}
-
-static void
-delete_at(int pos)
-{
-    app_state_st *a = app_state;
-
-    if (pos < 0 || pos >= a->len) {
-        return;
-    }
-
-    move_chars(a->text + pos, a->text + pos + 1, a->len - pos - 1);
-    --a->len;
-
-    if (a->cursor > pos) {
-        --a->cursor;
-    }
-}
-
-static void
-move_lines(int delta)
-{
-    app_state_st *a = app_state;
-    int line = line_of(a->cursor);
-    int col = a->cursor - a->line_starts[line];
-    int target = MAX(0, MIN(a->lines - 1, line + delta));
-
-    a->cursor = MIN(a->line_starts[target] + col, line_end(target));
 }
 
 static void
 on_key_down(window_st *window _unsd, event_st event)
 {
-    app_state_st *a = app_state;
     char ch;
     int i;
 
     switch (event.key_code) {
-    case KEY_LEFT:
-        a->cursor = MAX(0, a->cursor - 1);
-        break;
-    case KEY_RIGHT:
-        a->cursor = MIN(a->len, a->cursor + 1);
-        break;
-    case KEY_UP:
-        move_lines(-1);
-        break;
-    case KEY_DOWN:
-        move_lines(1);
-        break;
-    case KEY_PGUP:
-        move_lines(-ROWS);
-        break;
-    case KEY_PGDN:
-        move_lines(ROWS);
-        break;
-    case KEY_HOME:
-        a->cursor = a->line_starts[line_of(a->cursor)];
-        break;
-    case KEY_END:
-        a->cursor = line_end(line_of(a->cursor));
-        break;
-    case KEY_BKSP:
-        delete_at(a->cursor - 1);
-        break;
-    case KEY_DEL:
-        delete_at(a->cursor);
-        break;
+    case KEY_LEFT: rust_notepad_move(MOVE_LEFT); break;
+    case KEY_RIGHT: rust_notepad_move(MOVE_RIGHT); break;
+    case KEY_HOME: rust_notepad_move(MOVE_HOME); break;
+    case KEY_END: rust_notepad_move(MOVE_END); break;
+    case KEY_UP: rust_notepad_move_rows(-1); break;
+    case KEY_DOWN: rust_notepad_move_rows(1); break;
+    case KEY_PGUP: rust_notepad_move_rows(-ROWS); break;
+    case KEY_PGDN: rust_notepad_move_rows(ROWS); break;
+    case KEY_BKSP: rust_notepad_backspace(); break;
+    case KEY_DEL: rust_notepad_delete(); break;
     case KEY_TAB:
         for (i = 0; i < TAB_SPACES; ++i) {
             insert(' ');
@@ -327,7 +198,6 @@ draw_window(window_st *window)
         frame.width - 2, frame.height - 2), COLOR_CARD_FRONT_BG);
     gui_window_draw_widgets(window);
 
-    find_lines();
     draw_text();
     draw_info();
 }
@@ -376,7 +246,7 @@ init_app(void)
     }
 
     memset(app_state, 0, sizeof(app_state_st));
-    find_lines();
+    rust_notepad_reset();
     init_window();
 
     app_notepad.main_window = &app_state->window;
