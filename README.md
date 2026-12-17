@@ -17,6 +17,7 @@ Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpap
 | <img src="docs/aurora.png" width="400" alt="Aurora"><br>Aurora | <img src="docs/ocean.png" width="400" alt="Ocean"><br>Ocean |
 | <img src="docs/forest.png" width="400" alt="Forest"><br>Forest | <img src="docs/neon.png" width="400" alt="Neon"><br>Neon |
 | <img src="docs/daylight.png" width="400" alt="Daylight"><br>Daylight | <img src="docs/blossom.png" width="400" alt="Blossom"><br>Blossom |
+| <img src="docs/classic.png" width="400" alt="Classic"><br>Classic | |
 
 ## Credits
 

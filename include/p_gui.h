@@ -105,6 +105,7 @@ extern void gui_surface_draw_round_rect(surface_st *surface, rect_st r, uint8_t 
 /* gui/theme.c */
 extern gui_theme_st gui_theme;
 extern void gui_theme_set(int light, uint32_t muted, uint32_t surface, uint32_t raised, uint32_t border, uint32_t accent);
+extern void gui_theme_set_classic(void);
 /* gui/title_bar.c */
 extern void gui_title_bar_init(widget_st *bar, window_st *window);
 /* gui/wallpaper.c */

@@ -8,6 +8,7 @@ Changes made in Luna's version of GentleOS/32.
 
 - 8 new wallpapers: Luna, Sunset, Aurora, Ocean, Forest, Neon, Daylight and
   Blossom. They are drawn in code, so they fit any screen size
+- Classic wallpaper, with the plain desktop and colors of the original version
 - Every wallpaper changes the colors of the whole OS to match
 - Wallpaper app, with a list of all the wallpapers and a preview
 - Version number in the About window
@@ -19,7 +20,8 @@ Changes made in Luna's version of GentleOS/32.
 ### Removed
 
 - Colors and Settings apps, replaced by the Wallpaper app
-- Separate themes, desktop colors and desktop patterns
+- Separate themes, desktop colors and desktop patterns. Classic is now
+  a wallpaper, Mono and the old Neon theme are gone
 - Old wallpapers and pictures, including those of unknown origin
 
 ## 0.0.1 - 2026-12-16

@@ -84,3 +84,21 @@ gui_theme_set(int light, uint32_t muted, uint32_t surface, uint32_t raised,
     gui_theme.piano_key_white = WHITE;
     gui_theme.piano_key_sel = ACCENT;
 }
+
+/* Use the colors the way the original GentleOS/32 did, after gui_theme_set */
+global void
+gui_theme_set_classic(void)
+{
+    gui_theme.widget_sel_fg = WHITE;
+    gui_theme.title_act_bg = ACCENT;
+    gui_theme.title_sel_bg = RAISED;
+    gui_theme.hover_bg = WHITE;
+    gui_theme.press_bg = RAISED;
+    gui_theme.accent_fg = BLACK;
+    gui_theme.icon_fg = BLACK;
+
+    gui_theme.card_back_bg_1 = SURFACE;
+    gui_theme.card_back_bg_2 = RAISED;
+    gui_theme.card_sel_bg = RAISED;
+    gui_theme.mj_face_sel_bg = RAISED;
+}

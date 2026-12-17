@@ -48,6 +48,7 @@ typedef struct {
 typedef struct {
     const char *name;
     uint8_t light;
+    uint8_t classic;
     uint8_t stars;
     uint8_t disc_color;
     uint8_t disc_stripes;
@@ -167,6 +168,14 @@ static const wallpaper_st wallpapers[] = {
             { LAYER_HILLS, 6, 5, 7, 385, 70, 150, 38 },
             { LAYER_HILLS, 7, 7, 7, 425, 50, 1, 10 },
         },
+    },
+    {
+        /* Plain desktop and the colors of the original GentleOS/32 */
+        .name = "Classic",
+        .light = 1, .classic = 1, .horizon = SCENE_HEIGHT,
+        .muted = 0x333333, .surface = 0xaaaaaa, .raised = 0x555555,
+        .border = 0x000000, .accent = 0xffcc00,
+        .colors = { 0x3366aa, 0x3366aa, 0x3366aa, 0x3366aa, 0x3366aa, 0x002041, 0x00aa00, 0xaa5500 },
     },
 };
 
@@ -411,4 +420,8 @@ gui_wallpaper_set(int index)
     }
 
     gui_theme_set(w->light, w->muted, w->surface, w->raised, w->border, w->accent);
+
+    if (w->classic) {
+        gui_theme_set_classic();
+    }
 }
