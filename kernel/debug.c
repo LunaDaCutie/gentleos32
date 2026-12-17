@@ -116,6 +116,17 @@ krn_debug_assert(int expr, const char *file, unsigned line)
     halt();
 }
 
+/* Called by the panic handler of the Rust code, see rust/lib.rs */
+global void
+krn_rust_panic(void)
+{
+    krn_debug_assert(0, "rust/lib.rs", 0);
+
+    while (1) {
+        halt();
+    }
+}
+
 global void
 krn_debug_beep(unsigned hz, unsigned msecs, unsigned count)
 {

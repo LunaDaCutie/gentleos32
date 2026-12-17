@@ -47,6 +47,7 @@ SECTIONS {
         *(.comment)
         *(.note.GNU-stack)
         *(.note.gnu.property)
+        *(.debug_frame)
     }
 
 }

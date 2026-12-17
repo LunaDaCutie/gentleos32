@@ -45,6 +45,16 @@ KERNEL_OBJS     := $(patsubst %.c,$(BUILDDIR)/%.o,$(KERNEL_C_SRCS)) \
                    $(BUILDDIR)/data.o
 KERNEL_DEPS     := $(KERNEL_OBJS:.o=.d)
 
+# The Rust code, built with only Rust's core library for the Pentium
+RUSTC           := rustc
+RUST_TARGET     := i586-unknown-linux-gnu
+RUST_SRCS       := $(wildcard rust/*.rs)
+RUST_LIB        := $(BUILDDIR)/rust/libgentlers.a
+RUST_FLAGS      := --edition 2021 --crate-type staticlib --crate-name gentlers \
+                   --target $(RUST_TARGET) -C target-cpu=pentium \
+                   -C opt-level=s -C panic=abort -C lto=fat -C codegen-units=1 \
+                   -C relocation-model=static -C force-unwind-tables=no
+
 
 BOOT_CFLAGS     := -std=c11 -m16 -march=i586 -Os \
                    -ffreestanding -fno-stack-protector -fno-pic \
@@ -90,11 +100,15 @@ clean:
 $(OBJDIRS):
 	@mkdir -p $@
 
-$(KERNEL_HIMEM_ELF): $(KERNEL_OBJS) $(KERNEL_HIMEM_LD)
-	$(LD) $(KERNEL_LDFLAGS) -T$(KERNEL_HIMEM_LD) $(KERNEL_OBJS) -o $@
+$(KERNEL_HIMEM_ELF): $(KERNEL_OBJS) $(RUST_LIB) $(KERNEL_HIMEM_LD)
+	$(LD) $(KERNEL_LDFLAGS) -T$(KERNEL_HIMEM_LD) $(KERNEL_OBJS) $(RUST_LIB) -o $@
 
-$(KERNEL_LOMEM_ELF): $(KERNEL_OBJS) $(KERNEL_LOMEM_LD)
-	$(LD) $(KERNEL_LDFLAGS) -T$(KERNEL_LOMEM_LD) $(KERNEL_OBJS) -o $@
+$(KERNEL_LOMEM_ELF): $(KERNEL_OBJS) $(RUST_LIB) $(KERNEL_LOMEM_LD)
+	$(LD) $(KERNEL_LDFLAGS) -T$(KERNEL_LOMEM_LD) $(KERNEL_OBJS) $(RUST_LIB) -o $@
+
+$(RUST_LIB): $(RUST_SRCS)
+	@mkdir -p $(dir $@)
+	$(RUSTC) $(RUST_FLAGS) -o $@ rust/lib.rs
 
 $(KERNEL_HIMEM_BIN): $(KERNEL_HIMEM_ELF)
 	$(OBJCOPY) -O binary $< $@

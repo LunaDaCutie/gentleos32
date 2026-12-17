@@ -22,6 +22,8 @@ extern app_st app_keys;
 extern app_st app_klondike;
 /* apps/launcher.c */
 extern app_st app_launcher;
+/* apps/life.c */
+extern app_st app_life;
 /* apps/logview.c */
 extern app_st app_logview;
 /* apps/mahjong.c */

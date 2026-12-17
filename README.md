@@ -61,6 +61,20 @@ the window closes.
 
 <img src="docs/notepad.png" width="400" alt="Notepad">
 
+## Life, written in Rust
+
+Conway's Game of Life, the first app with Rust code. The rules run in
+Rust (`rust/lib.rs`), built without the standard library and linked into
+the kernel with the C code.
+
+<img src="docs/life.png" width="400" alt="Life app">
+
+Building now needs Rust and its 32-bit Pentium target:
+
+```
+rustup target add i586-unknown-linux-gnu
+```
+
 ## Credits
 
 - This modified version is made by **Luna**

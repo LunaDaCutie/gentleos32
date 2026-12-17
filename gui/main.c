@@ -32,6 +32,7 @@ global app_st *gui_apps[] = {
     &app_pong,
     &app_demos,
     &app_racer,
+    &app_life,
 };
 
 global unsigned gui_apps_count = (sizeof(gui_apps) / sizeof(gui_apps[0]));

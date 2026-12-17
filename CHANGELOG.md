@@ -2,6 +2,17 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## 0.0.1ea - 2026-12-17
+
+### Added
+
+- First Rust code in GentleOS/32. The new `rust/` folder is built with
+  only Rust's core library (`#![no_std]`) for the Pentium, and linked into
+  the kernel next to the C code
+- Life app, Conway's Game of Life. Its rules and random start are written
+  in Rust, and the C side only draws the window. Space pauses, R starts
+  again with new random cells
+
 ## 0.0.1e - 2026-12-17
 
 ### Changed

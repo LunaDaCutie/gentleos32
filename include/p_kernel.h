@@ -5,6 +5,7 @@ extern uint32_t krn_debug_buffer_gen;
 extern void krn_debug_putc(char c);
 extern void krn_debug_printf(const char *fmt, ...);
 extern void krn_debug_assert(int expr, const char *file, unsigned line);
+extern void krn_rust_panic(void);
 extern void krn_debug_beep(unsigned hz, unsigned msecs, unsigned count);
 /* kernel/event.c */
 extern int krn_event_ipush(event_st event);
