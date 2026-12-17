@@ -5,13 +5,17 @@ built for tinkering with old hardware on the bare metal.
 
 You can find more information on its [website](https://luke8086.dev/gentleos/32).
 
-<img src="https://luke8086.dev/gentleos/images/gentleos32-photo-t1900c-nobg.webp" width="300">
+<img src="docs/desktop.png" width="400" alt="Desktop with Klondike, About and Pong windows"> <img src="docs/apps.png" width="400" alt="Desktop with the app menu open">
 
 ## Credits
 
 - This modified version is made by **Luna**
 - Based on the original [GentleOS/32](https://github.com/luke8086/gentleos32)
   by **luke8086**
+
+The original version running on real hardware:
+
+<img src="https://luke8086.dev/gentleos/images/gentleos32-photo-t1900c-nobg.webp" width="300">
 
 ## Attributions
 
