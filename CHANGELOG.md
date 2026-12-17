@@ -7,8 +7,7 @@ Changes made in Luna's version of GentleOS/32.
 ### Added
 
 - Demos app, with 8 graphics demos: Plasma, Fire, Starfield, Rotozoom,
-  Tunnel, 3D Cube, Road and Floor. Road and Floor are pseudo 3D, in the
-  style of the old Sega arcade games
+  Tunnel, 3D Cube, Road and Floor. Road and Floor are pseudo 3D
 - The demos use only integer math and lookup tables, so they run without
   a math coprocessor. Low detail mode (D key) halves the resolution for
   slow PCs, and Auto mode (A key) shows each demo for 15 seconds
