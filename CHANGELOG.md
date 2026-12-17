@@ -13,6 +13,12 @@ Changes made in Luna's version of GentleOS/32.
 - Settings app, with a button to turn the desktop logo on or off. The
   choice lasts until the computer restarts
 
+### Changed
+
+- The button in the top right corner shows the version number instead of
+  "GentleOS/32 - Luna", now that the logo is on the desktop. It still
+  opens About, and leaves more room for the status messages
+
 ## 0.0.1ca - 2026-12-17
 
 ### Added

@@ -15,7 +15,7 @@ enum {
     TEXT_X = FONT_WIDTH,
     TEXT_Y = (STATUS_HEIGHT - FONT_HEIGHT) / 2 + 1,
 
-    BRAND_LEN = 18,
+    BRAND_LEN = sizeof(GUI_VERSION) - 1,
     BRAND_WIDTH = (BRAND_LEN + 2) * FONT_WIDTH,
 
     STATUS_TEXT_BUF_SIZE = (GUI_MIN_WIDTH - BRAND_WIDTH) / FONT_WIDTH - 2 + 1,
@@ -159,7 +159,7 @@ gui_status_init(void)
     window.widgets_capacity = sizeof(widgets) / sizeof(widgets[0]);
 
     gui_button_init(&brand_button);
-    brand_button.label = "GentleOS/32 - " GUI_CREDIT_NAME;
+    brand_button.label = GUI_VERSION;
     brand_button.rect = gui_rect_make(width - BRAND_WIDTH - 2, 1, BRAND_WIDTH, STATUS_HEIGHT - 3);
     brand_button.hide_border = 1;
     brand_button.on_pointer_up = on_brand_pointer_up;
