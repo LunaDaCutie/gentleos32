@@ -4,6 +4,10 @@ Changes made in Luna's version of GentleOS/32.
 
 ## 0.0.1ea - 2026-12-17
 
+GentleOS/32 is preparing for a mostly full conversion to Rust. This
+release moves the rules of most apps to Rust, and the card games, Mahjong,
+Racer and Demos are planned next.
+
 ### Added
 
 - First Rust code in GentleOS/32. The new `rust/` folder is built with
