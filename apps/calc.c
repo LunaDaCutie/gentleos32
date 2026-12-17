@@ -4,9 +4,13 @@
  * Distributed under the terms of GPL-2 License
  *
  * File: calc.c - Calculator app
+ *
+ * The math and the display text are written in Rust (rust/calc.rs), this
+ * file only draws the window and passes on the button presses.
  */
 
 #include <gui.h>
+#include <rust.h>
 
 enum {
     BUTTON_WIDTH = 36,
@@ -38,11 +42,6 @@ static const char *button_labels[BUTTONS_COUNT] = {
     "0", "C", "=", "+"
 };
 
-typedef int32_t val_t;
-
-#define VAL_MAX INT32_MAX
-#define VAL_MIN INT32_MIN
-
 typedef struct {
     uint8_t window_pixels[WINDOW_WIDTH * WINDOW_HEIGHT];
     surface_st window_surface;
@@ -54,104 +53,18 @@ typedef struct {
     widget_st *widgets[BUTTONS_COUNT + 2];
 
     grid_st grid;
-
-    val_t current_val;
-    val_t stored_val;
-    val_t last_operand;
-    uint8_t current_op;
-    uint8_t last_op;
-    int new_number;
-    int error;
 } app_state_st;
 
 static app_state_st *app_state = NULL;
-
-static void
-exec_add(void)
-{
-    app_state_st *a = app_state;
-
-    val_t result;
-
-    if (__builtin_add_overflow(a->stored_val, a->current_val, &result)) {
-        a->error = 1;
-        return;
-    }
-
-    a->current_val = result;
-}
-
-static void
-exec_sub(void)
-{
-    app_state_st *a = app_state;
-
-    val_t result;
-
-    if (__builtin_sub_overflow(a->stored_val, a->current_val, &result)) {
-        a->error = 1;
-        return;
-    }
-
-    a->current_val = result;
-}
-
-static void
-exec_mul(void)
-{
-    app_state_st *a = app_state;
-
-    val_t result;
-
-    if (__builtin_mul_overflow(a->current_val, a->stored_val, &result)) {
-        a->error = 1;
-        return;
-    }
-
-    a->current_val = result;
-}
-
-static void
-exec_div(void)
-{
-    app_state_st *a = app_state;
-
-    if (a->current_val == 0 || (a->stored_val == VAL_MIN && a->current_val == -1)) {
-        a->error = 1;
-        return;
-    }
-
-    a->current_val = a->stored_val / a->current_val;
-}
-
-static void
-exec_current_op(void)
-{
-    app_state_st *a = app_state;
-
-    switch (a->current_op) {
-    case '+': exec_add(); break;
-    case '-': exec_sub(); break;
-    case '*': exec_mul(); break;
-    case '/': exec_div(); break;
-    }
-
-    a->current_op = 0;
-    a->new_number = 1;
-}
 
 static void
 update_display(void)
 {
     app_state_st *a = app_state;
 
-    static char buf[32];
+    char buf[32];
 
-    if (a->error) {
-        snprintf(buf, sizeof(buf), "ERR");
-    } else {
-        snprintf(buf, sizeof(buf), "%d", a->current_val);
-    }
+    rust_calc_display(buf, sizeof(buf));
 
     rect_st rect = gui_rect_make(DISPLAY_X, DISPLAY_Y, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     rect = gui_rect_shrink(rect, 1);
@@ -178,58 +91,9 @@ draw_window(window_st *window)
 static void
 on_button_press(widget_st *widget, event_st event _unsd, point_st pos _unsd)
 {
-    app_state_st *a = app_state;
-
     gui_button_on_pointer_up(widget, event, pos);
 
-    uint8_t op = widget->label[0];
-
-    if (a->error && op != 'C') {
-        return;
-    }
-
-    if (op >= '0' && op <= '9') {
-        int val = op - '0';
-        if (a->new_number) {
-            a->current_val = val;
-            a->new_number = 0;
-        } else {
-            val_t new_val;
-            if (__builtin_mul_overflow(a->current_val, 10, &new_val) ||
-                __builtin_add_overflow(new_val, val, &new_val)) {
-                return;
-            }
-            a->current_val = new_val;
-        }
-    } else if (op == 'C') {
-        a->current_val = 0;
-        a->stored_val = 0;
-        a->current_op = 0;
-        a->last_op = 0;
-        a->last_operand = 0;
-        a->new_number = 1;
-        a->error = 0;
-    } else if (op == '=') {
-        if (a->current_op) {
-            a->last_op = a->current_op;
-            a->last_operand = a->current_val;
-            exec_current_op();
-        } else if (a->last_op) {
-            a->stored_val = a->current_val;
-            a->current_val = a->last_operand;
-            a->current_op = a->last_op;
-            exec_current_op();
-        }
-    } else if (op == '+' || op == '-' || op == '*' || op == '/') {
-        if (a->current_op && !a->new_number) {
-            exec_current_op();
-        }
-        a->stored_val = a->current_val;
-        a->current_op = op;
-        a->last_op = 0;
-        a->new_number = 1;
-    }
-
+    rust_calc_press((uint8_t)widget->label[0]);
     update_display();
 }
 
@@ -308,7 +172,7 @@ init_app(void)
     init_window();
     init_buttons();
 
-    app_state->new_number = 1;
+    rust_calc_reset();
 
     app_calc.main_window = &app_state->window;
 

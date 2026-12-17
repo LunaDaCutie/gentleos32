@@ -11,6 +11,8 @@
 
 use core::panic::PanicInfo;
 
+mod calc;
+
 // The Life app, Conway's Game of Life on a grid that wraps around the edges.
 // Every cell is one byte, 1 for alive and 0 for dead.
 

@@ -13,6 +13,12 @@ Changes made in Luna's version of GentleOS/32.
   in Rust, and the C side only draws the window. Space pauses, R starts
   again with new random cells
 
+### Changed
+
+- Calculator: Its math is now written in Rust (`rust/calc.rs`). It works
+  the same as before: whole numbers, = repeats the last operation, and
+  ERR on a division by zero or a number too big to hold
+
 ## 0.0.1e - 2026-12-17
 
 ### Changed

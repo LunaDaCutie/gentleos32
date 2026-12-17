@@ -17,4 +17,8 @@ extern void rust_life_random(uint8_t *cells, uint32_t seed);
 extern uint32_t rust_life_step(const uint8_t *cells, uint8_t *next);
 extern const char *rust_hello(void);
 
+extern void rust_calc_reset(void);
+extern void rust_calc_press(uint8_t key);
+extern size_t rust_calc_display(char *buf, size_t size);
+
 #endif

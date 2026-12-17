@@ -65,7 +65,8 @@ the window closes.
 
 Conway's Game of Life, the first app with Rust code. The rules run in
 Rust (`rust/lib.rs`), built without the standard library and linked into
-the kernel with the C code.
+the kernel with the C code. The Calculator's math is written in Rust too
+(`rust/calc.rs`).
 
 <img src="docs/life.png" width="400" alt="Life app">
 
