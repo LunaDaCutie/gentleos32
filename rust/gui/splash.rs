@@ -142,7 +142,7 @@ unsafe fn build_image(image: &mut [u8], mask: &mut [u8]) {
         }
     }
 
-    gui_surface_draw_str_cc(&mut image_sf, Rect::new(0, BYLINE_Y, IMAGE_W, 16), font_8x16(), c"by Luna".as_ptr(), WHITE, BLACK);
+    gui_surface_draw_str_cc(&mut image_sf, Rect::new(0, BYLINE_Y, IMAGE_W, 16), font_8x16(), c"Rust Edition by Luna".as_ptr(), WHITE, BLACK);
     gui_surface_draw_border(&mut image_sf, Rect::new(BAR_X, BAR_Y, BAR_W, BAR_H), DIM);
     gui_surface_draw_str_cc(&mut image_sf, Rect::new(0, HINT_Y, IMAGE_W, 8), font_8x8(), c"Starting up...".as_ptr(), DIM, BLACK);
 }

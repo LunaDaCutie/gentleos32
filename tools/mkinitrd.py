@@ -307,7 +307,7 @@ def install_initrd(disk_image_path, initrd, pad):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create initial RAM disk for GentleOS/32")
+    parser = argparse.ArgumentParser(description="Create initial RAM disk for GentleOS/32 Rust Edition")
     parser.add_argument("files", nargs="*", help="files to add")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("-d", dest="disk_image", metavar="PATH",

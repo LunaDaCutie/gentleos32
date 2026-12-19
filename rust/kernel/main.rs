@@ -17,7 +17,7 @@ pub extern "C" fn krn_main() -> ! {
     super::pic::krn_pic_init();
     super::mboot::krn_mboot_init();
     super::uart::krn_uart_init();
-    krn_print!("Starting GentleOS/32\n");
+    krn_print!("Starting GentleOS/32 Rust Edition\n");
     super::mboot::krn_mboot_dump();
     super::mem::krn_mem_init();
     super::initrd::krn_initrd_init();

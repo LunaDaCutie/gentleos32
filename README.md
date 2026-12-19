@@ -1,15 +1,16 @@
-# GentleOS/32
+# GentleOS/32 Rust Edition
 
 A fantasy operating system for vintage 32-bit PCs,
 built for tinkering with old hardware on the bare metal.
+This edition by Luna is written in Rust.
 
-You can find more information on its [website](https://luke8086.dev/gentleos/32).
+You can find more information on the original's [website](https://luke8086.dev/gentleos/32).
 
 <img src="docs/desktop.png" width="400" alt="Desktop with Klondike and About windows"> <img src="docs/apps.png" width="400" alt="Desktop with the app menu open">
 
 ## Boot screen
 
-GentleOS/32 starts with an animated rainbow version of the logo, which plays
+GentleOS/32 Rust Edition starts with an animated rainbow version of the logo, which plays
 for 10 seconds.
 
 <img src="docs/boot.png" width="400" alt="Boot screen with the rainbow logo">
@@ -28,7 +29,7 @@ Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpap
 
 ## Desktop logo
 
-A GentleOS/32 logo sits in the top left corner of the desktop, and adapts
+A GentleOS/32 Rust Edition logo sits in the top left corner of the desktop, and adapts
 its colors to the wallpaper. Turn it on or off in **Apps > Settings**.
 
 <img src="docs/settings.png" width="400" alt="Settings app with the desktop logo on">
@@ -63,7 +64,7 @@ the window closes.
 
 ## Life, written in Rust
 
-Conway's Game of Life, the first app with Rust code. GentleOS/32 is now
+Conway's Game of Life, the first app with Rust code. GentleOS/32 Rust Edition is now
 written in Rust (`rust/`), built without the standard library: the kernel,
 the GUI and all the apps. Only the boot loader (`boot/`, in C and
 assembly) and the start-up and interrupt code of the kernel
@@ -84,10 +85,10 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.0% | 471.1 KB |
+| Rust | 88.0% | 471.3 KB |
 | Python | 3.9% | 21.0 KB |
 | Assembly | 3.8% | 20.2 KB |
-| C | 2.3% | 12.2 KB |
+| C | 2.3% | 12.3 KB |
 | Makefile | 0.9% | 5.0 KB |
 | HTML | 0.7% | 3.7 KB |
 | Perl | 0.3% | 1.6 KB |
@@ -126,4 +127,4 @@ The original version running on real hardware:
 
 ## License
 
-Except where otherwise noted, GentleOS/32 is licensed under [GPLv2](LICENSE).
+Except where otherwise noted, GentleOS/32 Rust Edition is licensed under [GPLv2](LICENSE).

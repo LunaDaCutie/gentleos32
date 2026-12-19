@@ -350,7 +350,7 @@ stage2_cmain(void)
 {
     int key, initrd_skipped = 0;
 
-    print_str("\r\nLoading GentleOS.");
+    print_str("\r\nLoading GentleOS/32 Rust Edition.");
 
     if (!(boot_flags & BOOT_FLAG_NO_MENU)) {
         print_str(" Press 'm' to show boot menu.");

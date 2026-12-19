@@ -71,7 +71,7 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
     gui_window_draw_frame(window, t.widget_bg);
 
     a.win.text_at(PADDING, LABEL_Y, font_8x8(), c"Desktop", t.widget_fg, t.widget_bg);
-    a.win.text_at(PADDING, HINT_Y, font_8x8(), c"GentleOS/32 logo, top left", t.title_inact_fg, t.widget_bg);
+    a.win.text_at(PADDING, HINT_Y, font_8x8(), c"Rust Edition logo, top left", t.title_inact_fg, t.widget_bg);
 
     let si = crate::os::system_info();
     let colors = if si.fb_planar != 0 { 16 } else { 1u32 << si.fb_bpp };

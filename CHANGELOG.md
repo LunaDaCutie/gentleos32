@@ -1,6 +1,14 @@
 # Changelog
 
-Changes made in Luna's version of GentleOS/32.
+Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
+
+## R0.0.1d - 2026-12-19
+
+### Changed
+
+- The OS is now called GentleOS/32 Rust Edition. The boot screen, the
+  desktop logo and About say "Rust Edition by Luna", and the boot loader,
+  the README and the web page use the new name
 
 ## R0.0.1c - 2026-12-19
 

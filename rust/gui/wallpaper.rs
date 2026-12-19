@@ -493,10 +493,14 @@ fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], 
     ret
 }
 
-/// Draw a moon, "GentleOS/32" twice the font size, and "by Luna" below
+/// Draw a moon, "GentleOS/32" twice the font size, and "Rust Edition by
+/// Luna" below
+const BYLINE: &str = "Rust Edition by Luna";
+
 fn logo_build(s: &mut State) {
-    let mut text = [LOGO_NONE; 16 * 88];
-    let mut sf = Surface { size: Size { width: 88, height: 16 }, pitch: 88, pixels: text.as_mut_ptr() };
+    const TW: usize = BYLINE.len() * 8;
+    let mut text = [LOGO_NONE; 16 * TW];
+    let mut sf = Surface { size: Size { width: TW as i32, height: 16 }, pitch: TW as i32, pixels: text.as_mut_ptr() };
     let mask = &mut s.logo_mask;
 
     *mask = [[LOGO_NONE; LOGO_W]; LOGO_H];
@@ -510,7 +514,7 @@ fn logo_build(s: &mut State) {
         for x in 0..88 {
             for dy in 0..2 {
                 for dx in 0..2 {
-                    mask[2 + 2 * y + dy][32 + 2 * x + dx] = text[y * 88 + x];
+                    mask[2 + 2 * y + dy][32 + 2 * x + dx] = text[y * TW + x];
                 }
             }
         }
@@ -518,11 +522,14 @@ fn logo_build(s: &mut State) {
 
     text.fill(LOGO_NONE);
     sf.size.height = 8;
-    unsafe { gui_surface_draw_str_at(&mut sf, 0, 0, font_8x8(), c"by Luna".as_ptr(), LOGO_TEXT, LOGO_NONE) };
+    unsafe {
+        gui_surface_draw_str_at(&mut sf, 0, 0, font_8x8(), c"Rust Edition".as_ptr(), LOGO_ACCENT, LOGO_NONE);
+        gui_surface_draw_str_at(&mut sf, 13 * 8, 0, font_8x8(), c"by Luna".as_ptr(), LOGO_TEXT, LOGO_NONE);
+    }
 
     for y in 0..8 {
-        for x in 0..56 {
-            mask[36 + y][34 + x] = text[y * 88 + x];
+        for x in 0..TW {
+            mask[36 + y][34 + x] = text[y * TW + x];
         }
     }
 

@@ -89,7 +89,7 @@ fn draw_info(a: &mut State) {
 
     draw_centered(a, NAME_Y, font_8x16(), c"GentleOS/32", t.icon_fg);
     draw_centered(a, VERSION_Y, font_8x8(), text!(24, "Version {}", VERSION.to_str().unwrap_or("")).as_cstr(), t.widget_fg);
-    draw_centered(a, AUTHOR_Y, font_8x16(), text!(24, "by {}", CREDIT_NAME).as_cstr(), t.widget_fg);
+    draw_centered(a, AUTHOR_Y, font_8x16(), text!(24, "Rust Edition by {}", CREDIT_NAME).as_cstr(), t.widget_fg);
     draw_centered(a, ORIGINAL_Y, font_8x8(), text!(40, "Original version by {}", CREDIT_ORIGINAL).as_cstr(), t.widget_fg);
     draw_centered(a, LICENSE_Y, font_8x8(), c"Free software, GPLv2 license", t.widget_fg);
 
