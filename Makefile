@@ -93,6 +93,10 @@ disks: $(KERNEL_HIMEM_BIN) $(KERNEL_LOMEM_BIN) $(BOOT_BIN)
 	./tools/mkinitrd.py -a -d $(WEB_IMAGE) -p
 	./tools/mkweb.py $(WEB_IMAGE) $(WEB_PAGE)
 
+# Count the code by language, into README.md and docs/languages.svg
+languages:
+	python3 ./tools/langstats.py
+
 clean:
 	rm -rf $(BUILDDIR) $(KERNEL_HIMEM_BIN) $(INITRD) $(DISK_IMAGE) $(WEB_IMAGE) $(WEB_PAGE)
 
@@ -141,7 +145,7 @@ print:
 	@echo "KERNEL_SRCS=$(KERNEL_SRCS)"
 	@echo "KERNEL_OBJS=$(KERNEL_OBJS)"
 
-.PHONY: all clean kernel print check-config
+.PHONY: all clean kernel print check-config languages
 
 # Include auto-generated dependency files if they exist
 -include $(KERNEL_DEPS) $(BOOT_DEPS)

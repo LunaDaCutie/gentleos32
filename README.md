@@ -77,6 +77,26 @@ Building now needs Rust and its 32-bit Pentium target:
 rustup target add i586-unknown-linux-gnu
 ```
 
+## Languages
+
+<!-- languages:start -->
+<img src="docs/languages.svg" width="640" alt="Languages">
+
+| Language | Share | Size |
+|---|---:|---:|
+| Rust | 89.2% | 466.6 KB |
+| Assembly | 3.7% | 19.3 KB |
+| Python | 3.2% | 16.7 KB |
+| C | 1.9% | 9.9 KB |
+| Makefile | 1.0% | 5.0 KB |
+| HTML | 0.7% | 3.7 KB |
+| Perl | 0.3% | 1.6 KB |
+| Shell | 0.0% | 0.2 KB |
+| Dockerfile | 0.0% | 0.1 KB |
+
+Counted by `tools/langstats.py` (`make languages`) from 523 KB of source, without vendor/ and the assets.
+<!-- languages:end -->
+
 ## Credits
 
 - This modified version is made by **Luna**
