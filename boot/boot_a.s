@@ -386,6 +386,11 @@ initrd_sectors: dw 0
 global boot_flags:data
 boot_flags: dw 0
 
+; The video mode chosen in the boot menu, saved back to this sector of the
+; disk: 0 if none, 0x12 for 640x480x16, else a VESA mode number
+global saved_video_mode:data
+saved_video_mode: dw 0
+
 
 ;
 ; Stage 2 main function
@@ -654,6 +659,50 @@ safe_load_remaining_sectors_c:
     o32 call dword safe_load_remaining_sectors
 
     popad
+    pop ebp
+    o32 ret
+
+
+;
+; Write one sector from the given segment to the given LBA of the boot
+; drive, return 1 on success
+;
+
+global write_sector_c:function
+write_sector_c:
+    push ebp
+    mov ebp, esp
+    push ebx
+    push es
+
+    mov ax, [ebp + 12]
+    mov [current_lba], ax
+    o32 call dword update_current_chs
+
+    ; CL = ((cylinder >> 2) & 0xc0) | (sector & 0x3f)
+    mov dx, [current_cylinder]
+    shr dx, 2
+    and dl, 0xc0
+    mov cl, [current_sector]
+    and cl, 0x3f
+    or cl, dl
+
+    mov ax, 0x0301
+    mov ch, [current_cylinder]
+    mov dh, [current_head]
+    mov dl, [boot_drive_index]
+    mov es, [ebp + 8]
+    xor bx, bx
+
+    int 0x13
+
+    mov eax, 0
+    jc .done
+    inc eax
+
+.done:
+    pop es
+    pop ebx
     pop ebp
     o32 ret
 

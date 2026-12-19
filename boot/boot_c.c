@@ -14,6 +14,7 @@ extern uint16_t stage2_sectors;
 extern uint16_t kernel_sectors;
 extern uint16_t initrd_sectors;
 extern uint16_t boot_flags;
+extern uint16_t saved_video_mode;
 extern uint8_t boot_drive_index;
 
 extern uint32_t get_elapsed_ticks(void);
@@ -25,6 +26,7 @@ extern void print_str(const char *s);
 extern void print_ushort(uint16_t n);
 extern void safe_load_remaining_sectors_c(uint16_t dest_seg, uint16_t lba, uint16_t count);
 extern void stop_floppy_motor(void);
+extern int write_sector_c(uint16_t src_seg, uint16_t lba);
 extern void copy_ext_mem(uint32_t dest, uint32_t src, uint16_t words);
 extern int vbe_load_ctrl_info(vbe_ctrl_info_st *buf);
 extern int vbe_load_mode_info(uint16_t mode, vbe_mode_info_st *buf);
@@ -40,7 +42,7 @@ typedef struct {
 
 enum {
     MENU_WAIT_TICKS = 16,
-    VBE_MODES_MAX = 8,
+    VBE_MODES_MAX = 15,
     VBE_MODE_NUMBERS_MAX = 255,
 };
 
@@ -48,6 +50,12 @@ enum {
     STAGE2_START_LBA = 2,
     KERNEL_DEST = 0x10000,
     INITRD_DEST = 0x100000,
+};
+
+enum {
+    /* Where the sector with saved_video_mode is copied to be changed */
+    SECTOR_BUF_SEG = 0x200,
+    PLANAR_MODE = 0x12,
 };
 
 enum {
@@ -130,8 +138,13 @@ select_menu_item(int count)
             key = '0';
         }
 
-        if (key >= '0' && key < '0' + count) {
-            ret = key - '0';
+        if (key >= 'A' && key <= 'Z') {
+            key += 'a' - 'A';
+        }
+
+        ret = key >= 'a' ? key - 'a' + 10 : key - '0';
+
+        if (key >= '0' && ret >= 0 && ret < count && (key <= '9' || key >= 'a')) {
             print_char(key);
             break;
         }
@@ -198,7 +211,69 @@ load_vbe_modes(void)
         }
     }
 
+    /* Sort by size, smallest first, so the list is easy to read */
+    for (i = 1; i < count; ++i) {
+        vbe_mode_st tmp = vbe_modes[i];
+        int j = i;
+
+        while (j > 0 && (uint32_t)vbe_modes[j - 1].width * vbe_modes[j - 1].height
+                        > (uint32_t)tmp.width * tmp.height) {
+            vbe_modes[j] = vbe_modes[j - 1];
+            --j;
+        }
+
+        vbe_modes[j] = tmp;
+    }
+
     return count;
+}
+
+static char
+menu_key(int index)
+{
+    return index < 10 ? '0' + index : 'a' + index - 10;
+}
+
+/* Save the chosen mode in its field of the stage 2 sector on the disk */
+static void
+save_video_mode(uint16_t mode)
+{
+    uint16_t *buf = (uint16_t *)(SECTOR_BUF_SEG << 4);
+    uint16_t *field = &saved_video_mode;
+    int ofs = (int)((uintptr_t)field - (uintptr_t)&kernel_sectors) / 2;
+
+    if (saved_video_mode == mode) {
+        return;
+    }
+
+    safe_load_remaining_sectors_c(SECTOR_BUF_SEG, STAGE2_START_LBA, 1);
+    buf[ofs] = mode;
+
+    if (write_sector_c(SECTOR_BUF_SEG, STAGE2_START_LBA)) {
+        saved_video_mode = mode;
+        print_str("Video mode saved\r\n");
+    } else {
+        print_str("Could not save the video mode\r\n");
+    }
+
+    if (boot_drive_index == 0 || boot_drive_index == 1) {
+        stop_floppy_motor();
+    }
+}
+
+/* The menu index (0 for 640x480x16) of the saved mode, or 0 */
+static int
+find_saved_mode(int vbe_mode_count)
+{
+    int i;
+
+    for (i = 0; i < vbe_mode_count; ++i) {
+        if (vbe_modes[i].number == saved_video_mode) {
+            return i + 1;
+        }
+    }
+
+    return 0;
 }
 
 static void
@@ -234,18 +309,21 @@ show_vbe_menu(void)
     }
 
     print_str("\r\nAvailable video modes:\r\n\r\n");
-    print_str("0: 640x480x16 (default)\r\n");
+    print_str("0: 640x480x16");
+    print_str(find_saved_mode(vbe_mode_count) == 0 ? " (current)\r\n" : "\r\n");
 
     for (i = 0; i < vbe_mode_count; ++i) {
-        print_char('1' + i);
+        print_char(menu_key(i + 1));
         print_str(": ");
         print_ushort(vbe_modes[i].width);
         print_char('x');
         print_ushort(vbe_modes[i].height);
-        print_str("x256\r\n");
+        print_str(find_saved_mode(vbe_mode_count) == i + 1 ? "x256 (current)\r\n" : "x256\r\n");
     }
 
     kernel_config.video_mode = select_menu_item(vbe_mode_count + 1);
+    save_video_mode(kernel_config.video_mode > 0
+        ? vbe_modes[kernel_config.video_mode - 1].number : PLANAR_MODE);
 }
 
 static void
@@ -301,6 +379,11 @@ stage2_cmain(void)
 
     if (boot_flags & BOOT_FLAG_UART_DEBUG) {
         kernel_config.uart_mode = UART_MODE_DEBUG;
+    }
+
+    /* Boot into the mode saved from the menu, if the card still has it */
+    if (saved_video_mode != 0 && saved_video_mode != PLANAR_MODE) {
+        kernel_config.video_mode = find_saved_mode(load_vbe_modes());
     }
 
     if (!(boot_flags & BOOT_FLAG_NO_MENU)) {

@@ -84,17 +84,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.2% | 466.6 KB |
-| Assembly | 3.7% | 19.3 KB |
-| Python | 3.2% | 16.7 KB |
-| C | 1.9% | 9.9 KB |
-| Makefile | 1.0% | 5.0 KB |
+| Rust | 88.0% | 468.0 KB |
+| Python | 3.9% | 21.0 KB |
+| Assembly | 3.8% | 20.2 KB |
+| C | 2.3% | 12.2 KB |
+| Makefile | 0.9% | 5.0 KB |
 | HTML | 0.7% | 3.7 KB |
 | Perl | 0.3% | 1.6 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 523 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 532 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

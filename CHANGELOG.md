@@ -2,6 +2,23 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## R0.0.1c - 2026-12-19
+
+### Added
+
+- The video mode picked in the boot menu is saved on the disk, and the
+  next boots use it without pressing M. If the graphics card no longer
+  has that mode, 640x480 in 16 colors is used
+- Settings has a Display section with the screen's size and colors, and a
+  Restart button
+- `make languages` counts the code by language, into a bar and a table
+  in the README
+
+### Changed
+
+- The boot menu lists up to 15 VESA modes instead of 8, sorted by size,
+  and marks the current one. Modes after 9 are picked with a to f
+
 ## R0.0.1b - 2026-12-19
 
 The GUI is now written in Rust, which makes everything after the boot
