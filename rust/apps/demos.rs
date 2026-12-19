@@ -114,6 +114,7 @@ struct State {
     low_detail: bool,
     paused: bool,
     auto_mode: bool,
+    unlocked: bool,
 
     last_msecs: u32,
     t: u32,
@@ -730,7 +731,16 @@ fn update_status(a: &State) {
 
     let play = if a.paused { c"Play" } else { c"Pause" };
 
-    unsafe { crate::status!(c"\x1b\x1a: Demo  \xb3  Space: %s  \xb3  D: Detail  \xb3  A: Auto", play.as_ptr()) };
+    let fps = if a.unlocked { c"50 fps" } else { c"Unlock" };
+
+    unsafe { crate::status!(c"\x1b\x1a: Demo  \xb3  Space: %s  \xb3  D: Detail  \xb3  A: Auto  \xb3  U: %s", play.as_ptr(), fps.as_ptr()) };
+}
+
+/// Draw frames as fast as the machine can when unlocked, while active
+fn update_busy(a: &mut State) {
+    let busy = crate::gui::main::BUSY_WINDOW.get();
+
+    *busy = if a.unlocked && a.win.window.active != 0 { a.win.win() } else { core::ptr::null_mut() };
 }
 
 fn draw_header(a: &mut State) {
@@ -812,7 +822,7 @@ unsafe extern "C" fn on_tick(window: *mut Window) {
     let now = krn_timer_get_msecs();
     let dt = now.wrapping_sub(a.last_msecs);
 
-    if dt < FRAME_MSECS {
+    if dt < FRAME_MSECS && !a.unlocked {
         return;
     }
 
@@ -868,6 +878,14 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
             draw_view(a);
             update_status(a);
         }
+        code::U => {
+            a.unlocked = !a.unlocked;
+            a.last_msecs = krn_timer_get_msecs();
+            a.fps_msecs = a.last_msecs;
+            a.frames = 0;
+            update_busy(a);
+            update_status(a);
+        }
         code::A => {
             a.auto_mode = !a.auto_mode;
             a.demo_msecs = 0;
@@ -892,6 +910,8 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
         a.fps = 0;
     }
 
+    update_busy(a);
+
     if (*window).visible != 0 {
         draw_header(a);
         draw_view(a);
@@ -900,6 +920,7 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
 
 /// Removing the window makes it inactive, which gives back the colors
 unsafe extern "C" fn close_window(window: *mut Window) {
+    *crate::gui::main::BUSY_WINDOW.get() = core::ptr::null_mut();
     STATE.close(window, &app_demos);
 }
 

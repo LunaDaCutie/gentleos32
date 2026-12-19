@@ -18,6 +18,11 @@ use crate::kernel::event::*;
 use crate::kernel::timer::krn_timer_is_cpu_idle;
 use crate::kernel::uart::krn_uart_set_mode;
 use crate::os::AppState;
+
+/// A window which wants its on_tick called whenever there is nothing else
+/// to do, instead of 100 times a second, like Demos with its frame rate
+/// unlocked. Null if none.
+pub static BUSY_WINDOW: AppState<*mut Window> = AppState::new(null_mut());
 use core::ptr::null_mut;
 
 const UART_MODE_MOUSE: i32 = 1;
@@ -130,6 +135,15 @@ pub fn gui_main() -> ! {
 
     loop {
         if krn_event_count() == 0 {
+            let busy = *BUSY_WINDOW.get();
+
+            if !busy.is_null() {
+                if let Some(on_tick) = unsafe { (*busy).on_tick } {
+                    unsafe { on_tick(busy) };
+                    continue;
+                }
+            }
+
             krn_timer_is_cpu_idle.write(1);
             crate::os::hlt();
             krn_timer_is_cpu_idle.write(0);

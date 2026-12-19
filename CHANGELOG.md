@@ -11,6 +11,9 @@ Changes made in Luna's version of GentleOS/32.
   has that mode, 640x480 in 16 colors is used
 - Settings has a Display section with the screen's size and colors, and a
   Restart button
+- Demos has U: Unlock, which draws frames as fast as the machine can
+  instead of at most 50 per second, to see what it can do. U again goes
+  back to 50
 - `make languages` counts the code by language, into a bar and a table
   in the README
 
