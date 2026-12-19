@@ -14,6 +14,9 @@ Changes made in Luna's version of GentleOS/32.
 - Demos has U: Unlock, which draws frames as fast as the machine can
   instead of at most 50 per second, to see what it can do. U again goes
   back to 50
+- Demos times its frames with the CPU's cycle counter, measured against
+  the timer after boot, so the motion stays smooth at high frame rates
+- About shows the CPU's speed in MHz next to its usage
 - `make languages` counts the code by language, into a bar and a table
   in the README
 

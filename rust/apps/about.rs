@@ -67,7 +67,13 @@ fn draw_mem_value(a: &mut State, line: i32, bytes: u32) {
 }
 
 fn draw_usage(a: &mut State) {
-    draw_value(a, LINE_CPU_USAGE, text!(17, "{}%", timer::krn_timer_get_cpu_usage()).as_cstr());
+    let usage = timer::krn_timer_get_cpu_usage();
+
+    // The speed is measured with the CPU's cycle counter, soon after boot
+    match timer::krn_timer_cpu_mhz() {
+        0 => draw_value(a, LINE_CPU_USAGE, text!(17, "{}%", usage).as_cstr()),
+        mhz => draw_value(a, LINE_CPU_USAGE, text!(17, "{}% of {} MHz", usage, mhz).as_cstr()),
+    }
     draw_mem_value(a, LINE_MEM_USED, system::krn_system_get_used_mem());
     draw_mem_value(a, LINE_MEM_AVAIL, system::krn_system_get_avail_mem());
 }

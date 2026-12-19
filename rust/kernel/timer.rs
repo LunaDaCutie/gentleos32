@@ -18,6 +18,36 @@ const TICK_FREQUENCY: u32 = 100;
 pub static krn_timer_is_cpu_idle: AppState<u8> = AppState::new(0);
 
 static MSECS: AppState<u32> = AppState::new(0);
+
+/// The CPU's cycle counter (rdtsc), measured against the timer: how many
+/// cycles there are in a millisecond, 0 until it's known
+static TSC_PER_MSEC: AppState<u32> = AppState::new(0);
+static TSC_START: AppState<u64> = AppState::new(0);
+static TSC_START_MSECS: AppState<u32> = AppState::new(0);
+
+/// Measure over this long, after letting the start-up settle
+const TSC_CALIBRATE_FROM: u32 = 100;
+const TSC_CALIBRATE_MSECS: u32 = 500;
+
+fn rdtsc() -> u64 {
+    let (lo, hi): (u32, u32);
+    unsafe { core::arch::asm!("rdtsc", out("eax") lo, out("edx") hi, options(nomem, nostack)) };
+    ((hi as u64) << 32) | lo as u64
+}
+
+fn calibrate_tsc(msecs: u32) {
+    if TSC_PER_MSEC.read() != 0 {
+        return;
+    }
+
+    if msecs == TSC_CALIBRATE_FROM {
+        TSC_START.write(rdtsc());
+        TSC_START_MSECS.write(msecs);
+    } else if msecs == TSC_CALIBRATE_FROM + TSC_CALIBRATE_MSECS {
+        let cycles = rdtsc() - TSC_START.read();
+        TSC_PER_MSEC.write((cycles / TSC_CALIBRATE_MSECS as u64).max(1) as u32);
+    }
+}
 static IDLE_TICKS: AppState<u32> = AppState::new(0);
 static TOTAL_TICKS: AppState<u32> = AppState::new(0);
 
@@ -26,6 +56,7 @@ extern "C" fn handle_intr(_: *mut IsrStack) {
     MSECS.write(msecs);
 
     *TOTAL_TICKS.get() += 1;
+    calibrate_tsc(msecs);
 
     if krn_timer_is_cpu_idle.read() != 0 {
         *IDLE_TICKS.get() += 1;
@@ -39,6 +70,25 @@ extern "C" fn handle_intr(_: *mut IsrStack) {
 #[no_mangle]
 pub extern "C" fn krn_timer_get_msecs() -> u32 {
     MSECS.read()
+}
+
+/// Milliseconds like krn_timer_get_msecs, but from the CPU's cycle counter,
+/// so they change every millisecond instead of every 10. The same as
+/// krn_timer_get_msecs until the counter is measured, 0.6 s after boot.
+pub fn krn_timer_get_precise_msecs() -> u32 {
+    let per_msec = TSC_PER_MSEC.read();
+
+    if per_msec == 0 {
+        return MSECS.read();
+    }
+
+    let cycles = rdtsc() - TSC_START.read();
+    TSC_START_MSECS.read().wrapping_add((cycles / per_msec as u64) as u32)
+}
+
+/// The CPU's speed in MHz, measured with the timer, or 0 if not yet
+pub fn krn_timer_cpu_mhz() -> u32 {
+    TSC_PER_MSEC.read() / 1000
 }
 
 #[no_mangle]

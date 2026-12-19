@@ -11,7 +11,7 @@ use super::shade::{self, cos, shade, sin, Canvas, Colors, SHADE_MAX};
 use crate::base::key::code;
 use crate::gui::*;
 use crate::kernel::event::Event;
-use crate::kernel::timer::krn_timer_get_msecs;
+use crate::kernel::timer::krn_timer_get_precise_msecs as krn_timer_get_msecs;
 use crate::os::AppState;
 use crate::text;
 use core::ffi::CStr;
