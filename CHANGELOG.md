@@ -2,6 +2,28 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## R0.0.1 - 2026-12-18
+
+The first release numbered R0.0.1, after 0.0.1ea. GentleOS/32 is now
+being converted to Rust entirely, a part at a time: the basic library and
+the kernel first, then the GUI, then the apps. Only the start-up code and
+the interrupt entry points stay in assembly.
+
+### Changed
+
+- The kernel is now written in Rust, in `rust/kernel/`: memory and
+  interrupt setup, the event queue, the timer and the real time clock,
+  and the drivers for the keyboard, the mouse (PS/2, serial and VMware),
+  the serial port, the VGA card and the PC speaker. It works the same as
+  before, and the kernel is 4 KB smaller
+- The basic library is now written in Rust, in `rust/base/`: text and
+  memory functions, `snprintf`, the heap, dates and times, files, songs,
+  keys and random numbers. Only the few lines of the functions that take
+  any number of arguments, like `snprintf`, stay in C, since stable Rust
+  cannot write those yet
+- When the Rust code stops on an error, the message now names the file and
+  line where it happened, instead of only `rust/lib.rs`
+
 ## 0.0.1ea - 2026-12-17
 
 GentleOS/32 is preparing for a mostly full conversion to Rust. This

@@ -48,7 +48,7 @@ KERNEL_DEPS     := $(KERNEL_OBJS:.o=.d)
 # The Rust code, built with only Rust's core library for the Pentium
 RUSTC           := rustc
 RUST_TARGET     := i586-unknown-linux-gnu
-RUST_SRCS       := $(wildcard rust/*.rs)
+RUST_SRCS       := $(shell find rust -name "*.rs")
 RUST_LIB        := $(BUILDDIR)/rust/libgentlers.a
 RUST_FLAGS      := --edition 2021 --crate-type staticlib --crate-name gentlers \
                    --target $(RUST_TARGET) -C target-cpu=pentium \

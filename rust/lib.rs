@@ -5,18 +5,22 @@
 //
 // Built with #![no_std], so only Rust's core library is used, and linked
 // into the kernel as a static library. C calls the functions marked
-// extern "C", see include/rust.h.
+// extern "C": base/ and kernel/ through include/lib.h and include/kernel.h,
+// the app rules through include/rust.h.
 
 #![no_std]
 
 use core::panic::PanicInfo;
+
+pub mod base;
+pub mod kernel;
 
 mod blackjack;
 mod calc;
 mod game2048;
 mod mines;
 mod notepad;
-mod os;
+pub mod os;
 mod pairs;
 mod pong;
 mod snake;
@@ -97,10 +101,6 @@ pub extern "C" fn rust_hello() -> *const u8 {
 }
 
 #[panic_handler]
-fn panic(_info: &PanicInfo) -> ! {
-    extern "C" {
-        fn krn_rust_panic() -> !;
-    }
-
-    unsafe { krn_rust_panic() }
+fn panic(info: &PanicInfo) -> ! {
+    kernel::debug::panic(info)
 }
