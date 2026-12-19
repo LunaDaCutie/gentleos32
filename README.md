@@ -106,10 +106,6 @@ Counted by `tools/langstats.py` (`make languages`) from 535 KB of source, withou
 
 See the [changelog](CHANGELOG.md) for the list of changes.
 
-The original version running on real hardware:
-
-<img src="https://luke8086.dev/gentleos/images/gentleos32-photo-t1900c-nobg.webp" width="300">
-
 ## Attributions
 
 - Assets in [vendor/icons8](vendor/icons8) have been sourced from
