@@ -1,0 +1,94 @@
+// Copyright (c) 2026 Luna
+// Distributed under the terms of GPL-2 License
+//
+// File: apps/settings.rs - Settings app (was apps/settings.c)
+
+use crate::gui::*;
+use crate::kernel::event::Event;
+use crate::os::AppState;
+
+const PADDING: i32 = 12;
+const LABEL_HEIGHT: i32 = 8;
+const LABEL_SPACING: i32 = 5;
+
+const BUTTON_WIDTH: i32 = 248;
+const BUTTON_HEIGHT: i32 = 28;
+
+const LABEL_Y: i32 = TITLE_BAR_HEIGHT + PADDING;
+const BUTTON_Y: i32 = LABEL_Y + LABEL_HEIGHT + LABEL_SPACING;
+const HINT_Y: i32 = BUTTON_Y + BUTTON_HEIGHT + 8;
+
+const WIDTH: i32 = PADDING + BUTTON_WIDTH + PADDING;
+const HEIGHT: i32 = HINT_Y + LABEL_HEIGHT + PADDING;
+
+struct State {
+    win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 3>,
+    logo_button: Widget,
+}
+
+static STATE: AppSlot<State> = AppSlot::new();
+
+extern "C" {
+    static icon_settings: Bitmap;
+}
+
+#[no_mangle]
+pub static app_settings: AppState<App> = app(c"Settings", &raw const icon_settings, init_app);
+
+fn logo_visible() -> bool {
+    unsafe { gui_logo_visible != 0 }
+}
+
+fn update_logo_button(a: &mut State) {
+    let on = logo_visible();
+
+    a.logo_button.active = on as i32;
+    a.logo_button.label = if on { c"Desktop logo: On" } else { c"Desktop logo: Off" }.as_ptr();
+}
+
+unsafe extern "C" fn on_logo_button_down(widget: *mut Widget, event: Event, pos: Point) {
+    gui_logo_visible = !logo_visible() as i32;
+    update_logo_button(STATE.get());
+
+    let state = if logo_visible() { c"shown" } else { c"hidden" };
+    gui_status_set(c"Desktop logo %s".as_ptr(), state.as_ptr());
+    gui_button_on_pointer_down(widget, event, pos);
+    gui_wm_redraw_all();
+}
+
+unsafe extern "C" fn draw_window(window: *mut Window) {
+    let a = STATE.get();
+    let t = theme();
+
+    gui_window_draw_frame(window, t.widget_bg);
+
+    a.win.text_at(PADDING, LABEL_Y, font_8x8(), c"Desktop", t.widget_fg, t.widget_bg);
+    a.win.text_at(PADDING, HINT_Y, font_8x8(), c"GentleOS/32 logo, top left", t.title_inact_fg, t.widget_bg);
+
+    gui_window_draw_widgets(window);
+}
+
+unsafe extern "C" fn close_window(window: *mut Window) {
+    STATE.close(window, &app_settings);
+}
+
+unsafe extern "C" fn init_app() -> i32 {
+    let Some(a) = STATE.open(c"Settings app") else {
+        return E_NOT_ENOUGH_MEMORY;
+    };
+
+    a.win.init(WIDTH, HEIGHT, c"Settings");
+    a.win.window.draw = Some(draw_window);
+    a.win.window.on_close = Some(close_window);
+
+    gui_button_init(&mut a.logo_button);
+    a.logo_button.rect = Rect::new(PADDING, BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT);
+    a.logo_button.on_pointer_down = Some(on_logo_button_down);
+    a.win.add(&mut a.logo_button);
+
+    update_logo_button(a);
+
+    app_settings.get().main_window = a.win.win();
+
+    E_OK
+}

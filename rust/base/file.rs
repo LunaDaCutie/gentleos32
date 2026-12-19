@@ -26,7 +26,7 @@ pub struct NoteSt {
     pub duration: u16,
 }
 
-const FILE_TYPE_SONG: u8 = 2;
+pub const FILE_TYPE_SONG: u8 = 2;
 
 extern "C" {
     static mut builtin_files: [FileSt; 0];

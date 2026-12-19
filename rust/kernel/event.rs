@@ -43,6 +43,26 @@ impl Event {
         Event { kind: EVENT_TIMER_TICK, data: msecs }
     }
 
+    pub fn key_code(&self) -> u8 {
+        self.data as u8
+    }
+
+    pub fn key_mods(&self) -> u8 {
+        (self.data >> 8) as u8
+    }
+
+    pub fn pointer_x(&self) -> i32 {
+        self.data as u16 as i32
+    }
+
+    pub fn pointer_y(&self) -> i32 {
+        (self.data >> 16) as u16 as i32
+    }
+
+    pub fn timer_msecs(&self) -> u32 {
+        self.data
+    }
+
     fn is_minor(&self) -> bool {
         self.kind == EVENT_TIMER_TICK || self.kind == EVENT_POINTER_MOVE
     }

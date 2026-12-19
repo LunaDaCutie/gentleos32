@@ -270,7 +270,7 @@ enum {
     GUI_WINDOWS_MAX = 10,
 };
 
-#define GUI_VERSION "R0.0.1"
+#define GUI_VERSION "R0.0.1a" /* Also VERSION in rust/gui.rs */
 #define GUI_CREDIT_NAME "Luna"
 #define GUI_CREDIT_ORIGINAL "luke8086"
 
@@ -282,6 +282,34 @@ enum {
 
 #include "p_gui.h"
 #include "p_build.h"
-#include "p_apps.h"
+
+/* The apps, written in Rust: rust/apps/ */
+extern app_st app_2048;
+extern app_st app_about;
+extern app_st app_blackjack;
+extern app_st app_calc;
+extern app_st app_calendar;
+extern app_st app_clock;
+extern app_st app_demos;
+extern app_st app_fonts;
+extern app_st app_freecell;
+extern app_st app_keys;
+extern app_st app_klondike;
+extern app_st app_launcher;
+extern app_st app_life;
+extern app_st app_logview;
+extern app_st app_mahjong;
+extern app_st app_mines;
+extern app_st app_notepad;
+extern app_st app_pairs;
+extern app_st app_player;
+extern app_st app_pong;
+extern app_st app_racer;
+extern app_st app_settings;
+extern app_st app_snake;
+extern app_st app_sounds;
+extern app_st app_sudoku;
+extern app_st app_tetris;
+extern app_st app_wallpaper;
 
 #endif /* _GUI_H_ */

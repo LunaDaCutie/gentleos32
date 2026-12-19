@@ -2,6 +2,28 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## R0.0.1a - 2026-12-19
+
+All the apps are now written in Rust, windows and drawing included. The
+GUI is the last big part in C, and comes next.
+
+### Changed
+
+- All 27 apps are now written in Rust, in `rust/apps/`, and the `apps/`
+  folder of C files is gone. They look and work the same as before. The
+  games whose rules were already in Rust now draw in Rust too, and the
+  others moved whole: Clock, Calendar, Player, Sounds, Keys, Wallpaper,
+  Settings, Fonts, About, the Launcher, the Log Viewer, Klondike, FreeCell,
+  Mahjong, Racer, Demos and the unfinished Sudoku
+- The shared code of the card games is now in Rust (`rust/apps/card.rs`),
+  and the `feat/` folder is gone. Klondike and FreeCell now share their
+  rules for moving cards to the foundations by themselves
+- Demos and Racer share their drawing in shades and dithering
+  (`rust/apps/shade.rs`), and their sine and dithering tables are now made
+  when compiling instead of when the window opens
+- The apps reach the GUI, still in C, through Rust bindings in
+  `rust/gui.rs`
+
 ## R0.0.1 - 2026-12-18
 
 The first release numbered R0.0.1, after 0.0.1ea. GentleOS/32 is now

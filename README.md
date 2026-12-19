@@ -63,11 +63,10 @@ the window closes.
 
 ## Life, written in Rust
 
-Conway's Game of Life, the first app with Rust code. The rules run in
-Rust (`rust/lib.rs`), built without the standard library and linked into
-the kernel with the C code. The rules of most other apps are written in
-Rust too: Calculator, 2048, Snake, Tetris, Mines, Pairs, Blackjack, Pong
-and Notepad. C still draws their windows.
+Conway's Game of Life, the first app with Rust code. GentleOS/32 is being
+converted to Rust a part at a time: the kernel, the basic library and all
+the apps are now written in Rust (`rust/`), built without the standard
+library. The GUI is still in C, and is the next part to convert.
 
 <img src="docs/life.png" width="400" alt="Life app">
 

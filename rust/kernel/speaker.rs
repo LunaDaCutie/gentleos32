@@ -19,25 +19,25 @@ const PPI_PB: u16 = 0x61; // Port B of 8255A-5 PPI
 /// Played instead of silence, to prevent glitching in QEMU
 const REST_PITCH: u32 = 59659;
 
-const STOPPED: u8 = 0;
-const PLAYING: u8 = 1;
-const PAUSED: u8 = 2;
+pub const STOPPED: u8 = 0;
+pub const PLAYING: u8 = 1;
+pub const PAUSED: u8 = 2;
 
 /// speaker_state_st in C
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct SpeakerState {
-    state: u8,
+    pub state: u8,
 
-    song: *const NoteSt,
-    song_owner: *const u8,
-    song_elapsed_ticks: u32,
+    pub song: *const NoteSt,
+    pub song_owner: *const u8,
+    pub song_elapsed_ticks: u32,
 
     note: *const NoteSt,
     note_ticks_left: u32,
 }
 
-const IDLE: SpeakerState = SpeakerState {
+pub const IDLE: SpeakerState = SpeakerState {
     state: STOPPED,
     song: null(),
     song_owner: null(),
