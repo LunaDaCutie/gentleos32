@@ -6,6 +6,8 @@
 // Each app is a static named app_<name>, which gui/main.c lists for the
 // launcher. Its init function opens the window and its state.
 
+#![allow(non_upper_case_globals)]
+
 pub mod about;
 pub mod blackjack;
 pub mod calc;

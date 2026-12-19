@@ -28,10 +28,7 @@ pub struct NoteSt {
 
 pub const FILE_TYPE_SONG: u8 = 2;
 
-extern "C" {
-    static mut builtin_files: [FileSt; 0];
-    static builtin_files_count: usize;
-}
+use crate::data::{builtin_files, builtin_files_count};
 
 #[no_mangle]
 pub static file_type_names: [CStr; 3] = [cstr!("unknown"), cstr!("bitmap"), cstr!("song")];
@@ -42,7 +39,7 @@ unsafe fn builtin() -> *mut FileSt {
 
 #[no_mangle]
 pub extern "C" fn file_count() -> usize {
-    unsafe { builtin_files_count + os::system_info().initrd_files_count }
+    builtin_files_count + os::system_info().initrd_files_count
 }
 
 #[no_mangle]
@@ -92,7 +89,7 @@ unsafe fn init_group(label: &[u8], files: *mut FileSt, count: usize) {
 
     let show_kb = (total_size >> 10) > 4;
 
-    os::debug_printf(
+    crate::debug_printf!(
         b"%s files: %u (%u %s)\n\0".as_ptr(),
         label.as_ptr(),
         count,

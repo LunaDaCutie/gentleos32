@@ -53,13 +53,6 @@ impl SystemInfo {
     };
 }
 
-// The functions with "..." stay in C, see lib/printf.c
-extern "C" {
-    #[link_name = "krn_debug_printf"]
-    pub fn debug_printf(fmt: *const u8, ...);
-    pub fn snprintf(buf: *mut u8, nbyte: usize, fmt: *const u8, ...) -> i32;
-}
-
 pub fn system_info() -> &'static mut SystemInfo {
     crate::kernel::main::krn_system_info.get()
 }

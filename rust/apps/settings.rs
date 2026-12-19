@@ -28,11 +28,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_settings: Bitmap;
-}
+use crate::data::icon_settings;
 
-#[no_mangle]
 pub static app_settings: AppState<App> = app(c"Settings", &raw const icon_settings, init_app);
 
 fn logo_visible() -> bool {
@@ -51,7 +48,7 @@ unsafe extern "C" fn on_logo_button_down(widget: *mut Widget, event: Event, pos:
     update_logo_button(STATE.get());
 
     let state = if logo_visible() { c"shown" } else { c"hidden" };
-    gui_status_set(c"Desktop logo %s".as_ptr(), state.as_ptr());
+    crate::status!(c"Desktop logo %s", state.as_ptr());
     gui_button_on_pointer_down(widget, event, pos);
     gui_wm_redraw_all();
 }

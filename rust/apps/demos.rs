@@ -150,11 +150,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_demos: Bitmap;
-}
+use crate::data::icon_demos;
 
-#[no_mangle]
 pub static app_demos: AppState<App> = app(c"Demos", &raw const icon_demos, init_app);
 
 impl State {
@@ -733,7 +730,7 @@ fn update_status(a: &State) {
 
     let play = if a.paused { c"Play" } else { c"Pause" };
 
-    unsafe { gui_status_set(c"\x1b\x1a: Demo  \xb3  Space: %s  \xb3  D: Detail  \xb3  A: Auto".as_ptr(), play.as_ptr()) };
+    unsafe { crate::status!(c"\x1b\x1a: Demo  \xb3  Space: %s  \xb3  D: Detail  \xb3  A: Auto", play.as_ptr()) };
 }
 
 fn draw_header(a: &mut State) {

@@ -28,11 +28,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_clock: Bitmap;
-}
+use crate::data::icon_clock;
 
-#[no_mangle]
 pub static app_clock: AppState<App> = app(c"Clock", &raw const icon_clock, init_app);
 
 fn draw_cell(a: &mut State, x: i32, y: i32, on: bool) {

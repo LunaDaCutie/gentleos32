@@ -34,11 +34,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_sounds: Bitmap;
-}
+use crate::data::icon_sounds;
 
-#[no_mangle]
 pub static app_sounds: AppState<App> = app(c"Sounds", &raw const icon_sounds, init_app);
 
 /// The speaker knows which app plays by this pointer
@@ -206,7 +203,7 @@ unsafe extern "C" fn on_key_up(_: *mut Window, event: Event) {
 
 unsafe extern "C" fn on_active_change(window: *mut Window) {
     if (*window).active != 0 {
-        gui_status_set(c"Z-,: Wh/Lo  S-J: Bl/Lo  W-O: Wh/Hi  3-8: Bl/Hi".as_ptr());
+        crate::status!(c"Z-,: Wh/Lo  S-J: Bl/Lo  W-O: Wh/Hi  3-8: Bl/Hi");
     } else {
         release_kbd_pressed_key(STATE.get());
     }

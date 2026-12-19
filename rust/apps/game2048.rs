@@ -245,19 +245,16 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_2048: Bitmap;
-}
+use crate::data::icon_2048;
 
-#[no_mangle]
 pub static app_2048: AppState<App> = app(c"2048", &raw const icon_2048, init_app);
 
 fn update_status() {
     let prefix = [c"", c"You won!  ", c"Game over!  "][rust_2048_state() as usize];
 
     unsafe {
-        gui_status_set(
-            c"%sScore: %u  Best: %u  \xb3  R: Restart".as_ptr(),
+        crate::status!(
+            c"%sScore: %u  Best: %u  \xb3  R: Restart",
             prefix.as_ptr(),
             rust_2048_score(),
             rust_2048_best(),
@@ -355,7 +352,7 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
     }
 
     if !a.skip_intro {
-        gui_status_set(c"Slide and merge tiles with arrow keys to reach 2048".as_ptr());
+        crate::status!(c"Slide and merge tiles with arrow keys to reach 2048");
         a.skip_intro = true;
         return;
     }

@@ -47,11 +47,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_life: Bitmap;
-}
+use crate::data::icon_life;
 
-#[no_mangle]
 pub static app_life: AppState<App> = app(c"Life", &raw const icon_life, init_app);
 
 impl State {
@@ -167,7 +164,7 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 
 unsafe extern "C" fn on_active_change(window: *mut Window) {
     if (*window).active != 0 {
-        gui_status_set(c"Space: Pause  \xb3  R: New random start  \xb3  Written in Rust".as_ptr());
+        crate::status!(c"Space: Pause  \xb3  R: New random start  \xb3  Written in Rust");
     }
 }
 

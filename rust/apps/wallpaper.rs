@@ -37,11 +37,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_wallpaper: Bitmap;
-}
+use crate::data::icon_wallpaper;
 
-#[no_mangle]
 pub static app_wallpaper: AppState<App> = app(c"Wallpaper", &raw const icon_wallpaper, init_app);
 
 unsafe extern "C" fn get_label(_: *mut ListWidget, index: i32) -> *const c_char {
@@ -58,7 +55,7 @@ unsafe extern "C" fn on_select(_: *mut ListWidget, index: i32) {
 fn draw_preview(a: &mut State) {
     let t = theme();
     let frame = Rect::new(PREVIEW_X, CONTENT_Y, PREVIEW_WIDTH, PREVIEW_HEIGHT);
-    let mut r = unsafe { gui_rect_shrink(frame, 1) };
+    let mut r = gui_rect_shrink(frame, 1);
     let mut bar = Rect::new(r.x, r.y, r.width, PREVIEW_BAR_HEIGHT);
     let win = Rect::new(r.x + 24, r.y + 34, 100, 64);
 

@@ -197,17 +197,14 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_snake: Bitmap;
-}
+use crate::data::icon_snake;
 
-#[no_mangle]
 pub static app_snake: AppState<App> = app(c"Snake", &raw const icon_snake, init_app);
 
 fn update_status(a: &State) {
     let msg = if a.paused { c"  \xb3  Press 'p' to resume" } else { c"" };
 
-    unsafe { gui_status_set(c"Score: %d  Best: %d%s".as_ptr(), rust_snake_score(), rust_snake_best(), msg.as_ptr()) };
+    unsafe { crate::status!(c"Score: %d  Best: %d%s", rust_snake_score(), rust_snake_best(), msg.as_ptr()) };
 }
 
 fn set_paused(a: &mut State, paused: bool) {

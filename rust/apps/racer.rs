@@ -109,11 +109,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_racer: Bitmap;
-}
+use crate::data::icon_racer;
 
-#[no_mangle]
 pub static app_racer: AppState<App> = app(c"Racer", &raw const icon_racer, init_app);
 
 /// The speaker knows which app plays by this pointer
@@ -358,7 +355,7 @@ fn draw_header(a: &mut State) {
 
 fn update_status(a: &State) {
     if a.win.window.active != 0 {
-        unsafe { gui_status_set(c"\x1b\x1a: Steer  \xb3  \x18: Gas  \xb3  \x19: Brake  \xb3  P: Pause".as_ptr()) };
+        unsafe { crate::status!(c"\x1b\x1a: Steer  \xb3  \x18: Gas  \xb3  \x19: Brake  \xb3  P: Pause") };
     }
 }
 

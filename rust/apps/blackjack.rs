@@ -261,11 +261,8 @@ struct Ui {
 
 static UI: AppSlot<Ui> = AppSlot::new();
 
-extern "C" {
-    static icon_blackjack: Bitmap;
-}
+use crate::data::icon_blackjack;
 
-#[no_mangle]
 pub static app_blackjack: AppState<App> = app(c"Blackjack", &raw const icon_blackjack, init_app);
 
 fn over() -> bool {
@@ -323,15 +320,15 @@ fn update_buttons(a: &mut Ui) {
 fn update_status() {
     unsafe {
         if !over() {
-            gui_status_set(
-                c"Dealer: ?  You:%2d  \xb3  W:%d  L:%d".as_ptr(),
+            crate::status!(
+                c"Dealer: ?  You:%2d  \xb3  W:%d  L:%d",
                 rust_blackjack_score(PLAYER),
                 rust_blackjack_wins(),
                 rust_blackjack_losses(),
             );
         } else {
-            gui_status_set(
-                c"Dealer:%2d  You:%2d  \xb3  %s  \xb3  W:%d  L:%d".as_ptr(),
+            crate::status!(
+                c"Dealer:%2d  You:%2d  \xb3  %s  \xb3  W:%d  L:%d",
                 rust_blackjack_score(DEALER),
                 rust_blackjack_score(PLAYER),
                 rust_blackjack_message(),

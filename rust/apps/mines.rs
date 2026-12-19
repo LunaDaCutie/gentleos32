@@ -218,13 +218,8 @@ struct Ui {
 
 static STATE: AppSlot<Ui> = AppSlot::new();
 
-extern "C" {
-    static icon_mines: Bitmap;
-    static sprite_flag: Bitmap;
-    static sprite_mine: Bitmap;
-}
+use crate::data::{icon_mines, sprite_flag, sprite_mine};
 
-#[no_mangle]
 pub static app_mines: AppState<App> = app(c"Mines", &raw const icon_mines, init_app);
 
 unsafe extern "C" fn draw_cell(widget: *mut Widget) {
@@ -269,9 +264,9 @@ fn draw_changes(a: &mut Ui) {
 fn update_status() {
     unsafe {
         match rust_mines_state() {
-            LOST => gui_status_set(c"Game Over! Press any cell to start a new game".as_ptr()),
-            WON => gui_status_set(c"You Win! Press any cell to start a new game".as_ptr()),
-            _ => gui_status_set(c"Remaining mines: %u".as_ptr(), rust_mines_remaining()),
+            LOST => crate::status!(c"Game Over! Press any cell to start a new game"),
+            WON => crate::status!(c"You Win! Press any cell to start a new game"),
+            _ => crate::status!(c"Remaining mines: %u", rust_mines_remaining()),
         }
     }
 }

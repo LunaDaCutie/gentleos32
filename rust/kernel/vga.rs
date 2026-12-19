@@ -128,3 +128,24 @@ pub extern "C" fn krn_vga_init() {
 
     krn_print!("ok\n");
 }
+
+/// Which of the 4 planes the next writes go to, in the planar mode
+pub fn set_write_planes(plane_mask: u8) {
+    outw(((plane_mask as u16) << 8) | 0x02, SEQ_INDEX);
+}
+
+/// Which bits of a byte the next writes change
+pub fn set_bit_mask(mask: u8) {
+    outw(((mask as u16) << 8) | 0x08, GC_INDEX);
+}
+
+/// How written bits combine with the latched ones, 0x18 is xor
+pub fn set_logic_op(op: u8) {
+    outw(((op as u16) << 8) | 0x03, GC_INDEX);
+}
+
+/// Read the byte to fill the latches, then write it back changed
+pub unsafe fn latch_write(addr: *mut u8, val: u8) {
+    core::ptr::read_volatile(addr);
+    core::ptr::write_volatile(addr, val);
+}

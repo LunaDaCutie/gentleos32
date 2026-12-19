@@ -194,11 +194,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_tetris: Bitmap;
-}
+use crate::data::icon_tetris;
 
-#[no_mangle]
 pub static app_tetris: AppState<App> = app(c"Tetris", &raw const icon_tetris, init_app);
 
 fn update_status(a: &mut State) {
@@ -206,14 +203,14 @@ fn update_status(a: &mut State) {
 
     unsafe {
         if rust_tetris_over() != 0 {
-            gui_status_set(
-                c"Game Over!  Score: %u  Best: %u  \xb3  R: Restart".as_ptr(),
+            crate::status!(
+                c"Game Over!  Score: %u  Best: %u  \xb3  R: Restart",
                 rust_tetris_score(),
                 rust_tetris_best(),
             );
         } else {
             let msg = if a.paused { c"  \xb3  Press 'p' to resume" } else { c"" };
-            gui_status_set(c"Score: %u  Best: %u%s".as_ptr(), rust_tetris_score(), rust_tetris_best(), msg.as_ptr());
+            crate::status!(c"Score: %u  Best: %u%s", rust_tetris_score(), rust_tetris_best(), msg.as_ptr());
         }
     }
 }

@@ -63,10 +63,11 @@ the window closes.
 
 ## Life, written in Rust
 
-Conway's Game of Life, the first app with Rust code. GentleOS/32 is being
-converted to Rust a part at a time: the kernel, the basic library and all
-the apps are now written in Rust (`rust/`), built without the standard
-library. The GUI is still in C, and is the next part to convert.
+Conway's Game of Life, the first app with Rust code. GentleOS/32 is now
+written in Rust (`rust/`), built without the standard library: the kernel,
+the GUI and all the apps. Only the boot loader (`boot/`, in C and
+assembly) and the start-up and interrupt code of the kernel
+(`kernel/core.s`) are not.
 
 <img src="docs/life.png" width="400" alt="Life app">
 

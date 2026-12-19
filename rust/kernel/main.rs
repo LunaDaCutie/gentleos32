@@ -10,10 +10,6 @@ use crate::os::{AppState, SystemInfo};
 #[no_mangle]
 pub static krn_system_info: AppState<SystemInfo> = AppState::new(SystemInfo::EMPTY);
 
-extern "C" {
-    fn gui_main();
-}
-
 /// Called by kernel/core.s, once the stack and the GDT are set up
 #[no_mangle]
 pub extern "C" fn krn_main() -> ! {
@@ -33,10 +29,7 @@ pub extern "C" fn krn_main() -> ! {
     super::ps2::krn_ps2_init();
     super::vmware::krn_vmware_init();
 
-    unsafe {
-        crate::base::file::file_init_all();
-        gui_main();
-    }
+    unsafe { crate::base::file::file_init_all() };
 
-    crate::base::sleep::halt()
+    crate::gui::gui_main()
 }

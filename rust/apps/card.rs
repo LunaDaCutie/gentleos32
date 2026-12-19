@@ -364,6 +364,4 @@ impl Game {
     }
 }
 
-extern "C" {
-    static bitmap_pattern_card: Bitmap;
-}
+use crate::data::bitmap_pattern_card;

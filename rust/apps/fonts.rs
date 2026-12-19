@@ -35,24 +35,21 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_fonts: Bitmap;
-}
+use crate::data::icon_fonts;
 
-#[no_mangle]
 pub static app_fonts: AppState<App> = app(c"Fonts", &raw const icon_fonts, init_app);
 
 fn font(a: &State) -> *mut Font {
-    unsafe { core::ptr::addr_of_mut!(fonts[a.current_font]) }
+    crate::gui::font(a.current_font)
 }
 
 fn update_status(a: &State) {
     unsafe {
         match a.active.as_ref() {
-            None => gui_status_set(c"".as_ptr()),
+            None => crate::status!(c""),
             Some(w) => {
                 let n = w.tag2 as u32;
-                gui_status_set(c"Char:%c  Hex:%02x  Dec:%d".as_ptr(), if n != 0 { n } else { b' ' as u32 }, n, n);
+                crate::status!(c"Char:%c  Hex:%02x  Dec:%d", if n != 0 { n } else { b' ' as u32 }, n, n);
             }
         }
     }
@@ -85,7 +82,7 @@ fn draw_font_label(a: &mut State) {
     let name = unsafe { cstr((*font(a)).name) };
 
     a.win.border(r, t.border);
-    a.win.rect(unsafe { gui_rect_shrink(r, 1) }, t.widget_bg);
+    a.win.rect(gui_rect_shrink(r, 1), t.widget_bg);
     a.win.text_cc(r, font_8x16(), name, t.widget_fg, t.widget_bg);
     a.win.render(r);
 }

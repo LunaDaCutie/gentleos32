@@ -8,7 +8,7 @@
 // included. Neighbouring free blocks are merged when memory is freed.
 
 use crate::kassert;
-use crate::os::{self, AppState};
+use crate::os::AppState;
 
 #[repr(C)]
 struct Block {
@@ -49,7 +49,7 @@ fn format_units(units: usize, buf: &mut [u8; 10]) -> *const u8 {
     let show_kb = (bytes >> 10) > 4;
 
     unsafe {
-        os::snprintf(
+        crate::snprintf!(
             buf.as_mut_ptr(),
             buf.len(),
             b"%6u %s\0".as_ptr(),
@@ -76,7 +76,7 @@ fn validate() {
 pub extern "C" fn heap_dump() {
     let mut buf = [0; 10];
 
-    unsafe { os::debug_printf(b"Heap blocks:\n\0".as_ptr()) };
+    unsafe { crate::debug_printf!(b"Heap blocks:\n\0".as_ptr()) };
 
     for b in blocks() {
         let units = format_units(b.units, &mut buf);
@@ -84,7 +84,7 @@ pub extern "C" fn heap_dump() {
         let desc = if b.used != 0 { b.desc.as_ptr() } else { b"\0".as_ptr() };
 
         unsafe {
-            os::debug_printf(b"- %08x  %s  %s  %s\n\0".as_ptr(), b as *const Block as u32, units, state, desc);
+            crate::debug_printf!(b"- %08x  %s  %s  %s\n\0".as_ptr(), b as *const Block as u32, units, state, desc);
         }
     }
 
@@ -170,7 +170,7 @@ pub unsafe extern "C" fn heap_alloc(size: usize, desc: *const u8, assert: i32) -
 
     let units = (size + UNIT - 1) / UNIT + 1;
 
-    os::debug_printf(b"Alloc %s for %s... \0".as_ptr(), format_units(units, &mut buf), desc);
+    crate::debug_printf!(b"Alloc %s for %s... \0".as_ptr(), format_units(units, &mut buf), desc);
 
     // The first free block that is big enough, split if it is too big
     for b in blocks() {
@@ -194,7 +194,7 @@ pub unsafe extern "C" fn heap_alloc(size: usize, desc: *const u8, assert: i32) -
         break;
     }
 
-    os::debug_printf(b"%08x\n\0".as_ptr(), ret as u32);
+    crate::debug_printf!(b"%08x\n\0".as_ptr(), ret as u32);
 
     validate();
 
@@ -214,11 +214,11 @@ pub unsafe extern "C" fn heap_free(ptr: *mut u8) {
     let b = &mut *(ptr as *mut Block).sub(1);
     kassert!(b.magic == MAGIC && b.used != 0);
 
-    os::debug_printf(b"Free  %s for %s... \0".as_ptr(), format_units(b.units, &mut buf), b.desc.as_ptr());
+    crate::debug_printf!(b"Free  %s for %s... \0".as_ptr(), format_units(b.units, &mut buf), b.desc.as_ptr());
 
     b.used = 0;
     b.desc[0] = 0;
     merge_free_blocks();
 
-    os::debug_printf(b"ok\n\0".as_ptr());
+    crate::debug_printf!(b"ok\n\0".as_ptr());
 }

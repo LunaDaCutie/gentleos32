@@ -5,9 +5,8 @@
 //
 // Supports %c, %s, %d, %u, %x and %X, the flags 0 and -, a width, and the
 // lengths h and l. Stable Rust cannot define a C function with "...", so
-// snprintf itself stays a few lines of C in lib/printf.c, and passes its
-// va_list here. On the i386 a va_list is a pointer to the arguments on the
-// stack, each of them 4 bytes.
+// the arguments are passed as an array of 4-byte values instead, which is
+// what a va_list on the i386 points to. See va_args!() and snprintf!().
 
 use super::c_strlen;
 
@@ -240,8 +239,58 @@ pub unsafe fn format(buf: *mut u8, nbyte: usize, fmt: *const u8, mut args: VaLis
     }
 }
 
-/// Called by vsnprintf and snprintf in lib/printf.c
-#[no_mangle]
-pub unsafe extern "C" fn rust_vsnprintf(buf: *mut u8, nbyte: usize, fmt: *const u8, args: *const u32) -> i32 {
-    format(buf, nbyte, fmt, VaList(args))
+/// A value for a printf-style format, as the 4 bytes it takes on the i386
+/// stack. This lets Rust pass arguments to format() without the "..." of
+/// C, see va_args!().
+pub trait Arg {
+    fn arg(self) -> u32;
+}
+
+macro_rules! impl_arg {
+    ($($t:ty),*) => {
+        $(impl Arg for $t {
+            fn arg(self) -> u32 {
+                self as u32
+            }
+        })*
+    };
+}
+
+impl_arg!(u8, i8, u16, i16, u32, i32, usize, isize);
+
+impl<T> Arg for *const T {
+    fn arg(self) -> u32 {
+        self as u32
+    }
+}
+
+impl<T> Arg for *mut T {
+    fn arg(self) -> u32 {
+        self as u32
+    }
+}
+
+/// The arguments of a printf-style format, as an array for VaList::new().
+/// It has a 0 at the end, so that it's never empty.
+#[macro_export]
+macro_rules! va_args {
+    ($($arg:expr),* $(,)?) => {
+        [$($crate::base::printf::Arg::arg($arg),)* 0u32]
+    };
+}
+
+/// snprintf for Rust: snprintf!(buf, size, fmt, args...)
+#[macro_export]
+macro_rules! snprintf {
+    ($buf:expr, $nbyte:expr, $fmt:expr $(, $arg:expr)* $(,)?) => {
+        $crate::base::printf::format($buf, $nbyte, $fmt, $crate::base::printf::VaList::new($crate::va_args!($($arg),*).as_ptr()))
+    };
+}
+
+/// Like krn_print!(), with a format which is already a C string
+#[macro_export]
+macro_rules! debug_printf {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        $crate::kernel::debug::krn_debug_vprintf($fmt, $crate::va_args!($($arg),*).as_ptr())
+    };
 }

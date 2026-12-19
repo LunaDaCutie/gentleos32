@@ -27,11 +27,12 @@ pub mod uart;
 pub mod vga;
 pub mod vmware;
 
-/// Like krn_debug_printf in C: krn_print!("Mem low: %u KB\n", n)
+/// Write to the debug log with a printf-style format, like
+/// krn_debug_printf in C: krn_print!("Mem low: %u KB\n", n)
 #[macro_export]
 macro_rules! krn_print {
     ($fmt:expr $(, $arg:expr)* $(,)?) => {
         #[allow(unused_unsafe)]
-        unsafe { $crate::os::debug_printf(concat!($fmt, "\0").as_ptr() $(, $arg)*) }
+        unsafe { $crate::kernel::debug::krn_debug_vprintf(concat!($fmt, "\0").as_ptr(), $crate::va_args!($($arg),*).as_ptr()) }
     };
 }

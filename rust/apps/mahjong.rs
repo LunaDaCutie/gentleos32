@@ -98,47 +98,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static glyph_mn_central_icon: Bitmap;
-    static sprite_mj_ci_1: Bitmap;
-    static sprite_mj_ci_2: Bitmap;
-    static sprite_mj_ci_3: Bitmap;
-    static sprite_mj_ci_4: Bitmap;
-    static sprite_mj_ci_5: Bitmap;
-    static sprite_mj_ci_6: Bitmap;
-    static sprite_mj_ci_7: Bitmap;
-    static sprite_mj_ci_8: Bitmap;
-    static sprite_mj_ci_9: Bitmap;
-    static glyph_mn_bbchick: Bitmap;
-    static sprite_mj_ba_2: Bitmap;
-    static sprite_mj_ba_3: Bitmap;
-    static sprite_mj_ba_4: Bitmap;
-    static sprite_mj_ba_5: Bitmap;
-    static sprite_mj_ba_6: Bitmap;
-    static sprite_mj_ba_7: Bitmap;
-    static sprite_mj_ba_8: Bitmap;
-    static sprite_mj_ba_9: Bitmap;
-    static glyph_mn_num_1: Bitmap;
-    static glyph_mn_num_2: Bitmap;
-    static glyph_mn_num_3: Bitmap;
-    static glyph_mn_num_4: Bitmap;
-    static glyph_mn_num_5: Bitmap;
-    static glyph_mn_num_6: Bitmap;
-    static glyph_mn_num_7: Bitmap;
-    static glyph_mn_num_8: Bitmap;
-    static glyph_mn_num_9: Bitmap;
-    static glyph_mn_east: Bitmap;
-    static glyph_mn_south: Bitmap;
-    static glyph_mn_west: Bitmap;
-    static glyph_mn_north: Bitmap;
-    static glyph_mn_white: Bitmap;
-    static glyph_mn_issue: Bitmap;
-    static glyph_mn_central: Bitmap;
-    static glyph_mn_tulip: Bitmap;
-    static glyph_mn_herb: Bitmap;
-}
+use crate::data::{glyph_mn_central_icon, sprite_mj_ci_1, sprite_mj_ci_2, sprite_mj_ci_3, sprite_mj_ci_4, sprite_mj_ci_5, sprite_mj_ci_6, sprite_mj_ci_7, sprite_mj_ci_8, sprite_mj_ci_9, glyph_mn_bbchick, sprite_mj_ba_2, sprite_mj_ba_3, sprite_mj_ba_4, sprite_mj_ba_5, sprite_mj_ba_6, sprite_mj_ba_7, sprite_mj_ba_8, sprite_mj_ba_9, glyph_mn_num_1, glyph_mn_num_2, glyph_mn_num_3, glyph_mn_num_4, glyph_mn_num_5, glyph_mn_num_6, glyph_mn_num_7, glyph_mn_num_8, glyph_mn_num_9, glyph_mn_east, glyph_mn_south, glyph_mn_west, glyph_mn_north, glyph_mn_white, glyph_mn_issue, glyph_mn_central, glyph_mn_tulip, glyph_mn_herb};
 
-#[no_mangle]
 pub static app_mahjong: AppState<App> = app(c"Mahjong", &raw const glyph_mn_central_icon, init_app);
 
 /// The picture on a tile of a type, from 1 to 36
@@ -193,10 +154,10 @@ fn places() -> impl Iterator<Item = (usize, usize, usize)> {
 fn update_status(a: &State) {
     unsafe {
         if a.phase == Phase::Won {
-            gui_status_set(c"You Won! Press R to play again".as_ptr());
+            crate::status!(c"You Won! Press R to play again");
         } else {
-            gui_status_set(
-                c"Pairs: %d  Moves: %d  |  S: Shuffle  R: Restart".as_ptr(),
+            crate::status!(
+                c"Pairs: %d  Moves: %d  |  S: Shuffle  R: Restart",
                 a.remaining_pairs,
                 a.valid_moves,
             );
@@ -418,7 +379,7 @@ fn select_tile(a: &mut State, l: usize, col: usize, row: usize) {
             a.sel = None;
             mark_dirty(a, pl, pc, pr);
             draw_dirty_tiles(a);
-            unsafe { gui_status_set(c"No match".as_ptr()) };
+            unsafe { crate::status!(c"No match") };
         }
 
         Some((pl, pc, pr)) => {

@@ -125,11 +125,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_keys: Bitmap;
-}
+use crate::data::icon_keys;
 
-#[no_mangle]
 pub static app_keys: AppState<App> = app(c"Keys", &raw const icon_keys, init_app);
 
 fn place_keys(a: &mut State) {
@@ -180,8 +177,8 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 
     update_key(STATE.get(), code, mods & KEY_MOD_ESC != 0, true);
 
-    gui_status_set(
-        c"Last key:%02X  Mods:%02X  Char:%02X (%c)".as_ptr(),
+    crate::status!(
+        c"Last key:%02X  Mods:%02X  Char:%02X (%c)",
         code as u32,
         mods as u32,
         ch as u32,

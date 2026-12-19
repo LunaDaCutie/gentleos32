@@ -76,11 +76,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_klondike: Bitmap;
-}
+use crate::data::icon_klondike;
 
-#[no_mangle]
 pub static app_klondike: AppState<App> = app(c"Klondike", &raw const icon_klondike, init_app);
 
 fn draw_pile(a: &mut State, p: *mut Pile) {
@@ -137,9 +134,9 @@ fn update_status(a: &State) {
 
     unsafe {
         if a.phase == Phase::Won {
-            gui_status_set(c"You won! Press R to restart".as_ptr());
+            crate::status!(c"You won! Press R to restart");
         } else {
-            gui_status_set(c"Remaining: %d  \xb3  R: Restart".as_ptr(), remaining_cards(a));
+            crate::status!(c"Remaining: %d  \xb3  R: Restart", remaining_cards(a));
         }
     }
 }
@@ -210,7 +207,7 @@ fn cancel_move(a: &mut State) {
 
 fn show_error(a: &mut State, msg: &CStr) {
     cancel_move(a);
-    unsafe { gui_status_set(c"%s".as_ptr(), msg.as_ptr()) };
+    unsafe { crate::status!(c"%s", msg.as_ptr()) };
 }
 
 fn can_move_to_column(col: &Pile, bottom: Card) -> bool {

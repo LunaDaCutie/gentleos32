@@ -1,19 +1,39 @@
 // Copyright (c) 2026 Luna
 // Distributed under the terms of GPL-2 License
 //
-// File: gui.rs - The GUI as the Rust apps see it
+// File: gui/mod.rs - The GUI (was gui/ in C)
 //
-// The GUI itself is still C (gui/). These are its structs, with the same
-// layout as in include/gui.h, the functions the apps call, and helpers
+// The structs of the GUI, which keep the layout they had in C, and helpers
 // for what every app does the same way: a window with a title bar and a
-// close button, its state on the heap, and short texts to show.
+// close button, its state on the heap, and short texts to show. The rest
+// is in the modules below.
 
 #![allow(dead_code)]
+
+mod fb;
+pub mod main;
+mod panel;
+mod rect;
+mod splash;
+pub mod status;
+mod surface;
+mod theme;
+mod wallpaper;
+mod widget;
+mod wm;
+
+pub use main::{app_at, app_count, gui_launch_app, gui_main};
+pub use rect::*;
+pub use surface::*;
+pub use theme::{gui_theme_set, gui_theme_set_classic};
+pub use wallpaper::*;
+pub use widget::*;
+pub use wm::{gui_wm_add_window, gui_wm_redraw_all, gui_wm_remove_window, gui_wm_render_window_region, gui_wm_top_window, wm_container};
 
 use crate::kernel::event::Event;
 use crate::os::AppState;
 use core::ffi::{c_char, CStr};
-use core::ptr::{addr_of_mut, null, null_mut};
+use core::ptr::{null, null_mut};
 
 pub const TITLE_BAR_HEIGHT: i32 = 24;
 pub const PANEL_HEIGHT: i32 = 24;
@@ -22,8 +42,9 @@ pub const TICK_FREQUENCY: u32 = 100;
 
 pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
+pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.1a";
+pub const VERSION: &CStr = c"R0.0.1b";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 
@@ -86,7 +107,12 @@ pub struct Bitmap {
     pub pixels: *const u8,
 }
 
+// Fonts and bitmaps are only read, see build/data.rs
+unsafe impl Sync for Font {}
+unsafe impl Sync for Bitmap {}
+
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct Surface {
     pub size: Size,
     pub pitch: i32,
@@ -251,127 +277,27 @@ pub struct Theme {
     pub piano_key_sel: u8,
 }
 
-extern "C" {
-    pub static mut gui_theme: Theme;
-    pub static mut fonts: [Font; 3];
-    pub static mut gui_wm_container: Rect;
-    pub static mut gui_apps: [*mut App; 0];
-    pub static gui_apps_count: u32;
-    pub static mut gui_wallpaper_index: i32;
-    pub static mut gui_logo_visible: i32;
-    pub static mut gui_fb_vram_surface: *mut Surface;
-
-    // gui/button.c
-    pub fn gui_button_init(widget: *mut Widget);
-    pub fn gui_button_on_pointer_down(widget: *mut Widget, event: Event, pos: Point);
-    pub fn gui_button_on_pointer_up(widget: *mut Widget, event: Event, pos: Point);
-    pub fn gui_button_on_pointer_out(widget: *mut Widget, event: Event, pos: Point);
-    pub fn gui_button_draw(widget: *mut Widget);
-
-    // gui/grid.c
-    pub fn gui_grid_rect(grid: *mut Grid) -> Rect;
-    pub fn gui_grid_cell_rect(grid: *mut Grid, col: i32, row: i32) -> Rect;
-    pub fn gui_grid_cell_at(grid: *mut Grid, pos: Point) -> GridPos;
-    pub fn gui_grid_fill(grid: *mut Grid, window: *mut Window, color: u8);
-
-    // gui/listwgt.c
-    pub fn gui_list_widget_init(list: *mut ListWidget);
-    pub fn gui_list_widget_set_item_count(list: *mut ListWidget, item_count: i32);
-    pub fn gui_list_widget_set_page(list: *mut ListWidget, page: i32);
-    pub fn gui_list_widget_set_index(list: *mut ListWidget, index: i32);
-    pub fn gui_list_widget_draw(widget: *mut Widget);
-    pub fn gui_list_widget_on_pointer_down(widget: *mut Widget, event: Event, pos: Point);
-    pub fn gui_list_widget_init_page_buttons(list: *mut ListWidget, prev: *mut Widget, next: *mut Widget);
-
-    // gui/main.c
-    pub fn gui_launch_app(app: *mut App);
-
-    // gui/progbar.c
-    pub fn gui_progress_bar_init(bar: *mut ProgressBar, max_value: i32, cur_value: i32);
-    pub fn gui_progress_bar_draw(widget: *mut Widget);
-    pub fn gui_progress_bar_set_values(bar: *mut ProgressBar, max_value: i32, cur_value: i32);
-
-    // gui/rect.c
-    pub fn gui_rect_center(r: Rect, container: Rect) -> Rect;
-    pub fn gui_rect_snap_window_pos(r: Rect) -> Rect;
-    pub fn gui_rect_shrink(r: Rect, amount: i32) -> Rect;
-    pub fn gui_rect_clip(r: Rect, clipper: Rect) -> Rect;
-    pub fn gui_rect_enclose(a: Rect, b: Rect) -> Rect;
-
-    // gui/status.c
-    pub fn gui_status_set(fmt: *const c_char, ...);
-    pub fn gui_status_set_alert(fmt: *const c_char, ...);
-
-    // gui/surface.c
-    pub fn gui_surface_copy(dst: *mut Surface, dst_x: i32, dst_y: i32, src: *mut Surface, src_rect: Rect);
-    pub fn gui_surface_draw_h_seg(surface: *mut Surface, x: i32, y: i32, w: i32, color: u8);
-    pub fn gui_surface_draw_v_seg(surface: *mut Surface, x: i32, y: i32, h: i32, color: u8);
-    pub fn gui_surface_draw_border(surface: *mut Surface, r: Rect, color: u8);
-    pub fn gui_surface_draw_rect(surface: *mut Surface, r: Rect, color: u8);
-    pub fn gui_surface_draw_char(surface: *mut Surface, x: u16, y: u16, font: *mut Font, ch: u8, fg: u8, bg: u8);
-    pub fn gui_surface_draw_str_at(surface: *mut Surface, x: u16, y: u16, font: *mut Font, s: *const c_char, fg: u8, bg: u8);
-    pub fn gui_surface_draw_str_cc(surface: *mut Surface, rect: Rect, font: *mut Font, s: *const c_char, fg: u8, bg: u8);
-    pub fn gui_surface_draw_str_cl(surface: *mut Surface, rect: Rect, padding: i32, font: *mut Font, s: *const c_char, fg: u8, bg: u8);
-    pub fn gui_surface_draw_str_cr(surface: *mut Surface, rect: Rect, padding: i32, font: *mut Font, s: *const c_char, fg: u8, bg: u8);
-    pub fn gui_surface_draw_bitmap_1bpp(surface: *mut Surface, src_rect: Rect, dst_x: i32, dst_y: i32, bitmap: *const Bitmap, fill: u8);
-    pub fn gui_surface_draw_bitmap(surface: *mut Surface, dst_x: i32, dst_y: i32, bitmap: *const Bitmap, fill: u8);
-    pub fn gui_surface_draw_bitmap_centered(surface: *mut Surface, rect: Rect, bitmap: *const Bitmap, fill: u8);
-    pub fn gui_surface_draw_pattern_rel(surface: *mut Surface, reg: Rect, b: *const Bitmap, col1: u8, col2: u8);
-    pub fn gui_surface_draw_round_rect(surface: *mut Surface, r: Rect, fill: u8, border: i32);
-
-    // gui/theme.c
-    pub fn gui_theme_set(light: i32, muted: u32, surface: u32, raised: u32, border: u32, accent: u32);
-    pub fn gui_theme_set_classic();
-
-    // gui/wallpaper.c
-    pub fn gui_wallpaper_count() -> i32;
-    pub fn gui_wallpaper_name(index: i32) -> *const c_char;
-    pub fn gui_wallpaper_restore_colors();
-    pub fn gui_wallpaper_set(index: i32);
-    pub fn gui_wallpaper_draw_row(dst: *mut u8, x: i32, y: i32, count: i32, size: Size);
-
-    // gui/widget.c
-    pub fn gui_widget_draw(widget: *mut Widget);
-
-    // gui/window.c
-    pub fn gui_window_area(window: *mut Window) -> Rect;
-    pub fn gui_window_init_frame(window: *mut Window, title_bar: *mut Widget, close_button: *mut Widget);
-    pub fn gui_window_draw_frame(window: *mut Window, bg_color: u8);
-    pub fn gui_window_draw_widgets(window: *mut Window);
-    pub fn gui_window_add_widget(window: *mut Window, widget: *mut Widget) -> i32;
-    pub fn gui_window_draw(window: *mut Window, bg_color: u8);
-    pub fn gui_window_on_pointer_down(window: *mut Window, event: Event);
-    pub fn gui_window_on_pointer_move(window: *mut Window, event: Event);
-    pub fn gui_window_on_pointer_up(window: *mut Window, event: Event);
-    pub fn gui_window_on_pointer_alt(window: *mut Window, event: Event);
-
-    // gui/wm.c
-    pub fn gui_wm_add_window(w: *mut Window) -> i32;
-    pub fn gui_wm_remove_window(w: *mut Window);
-    pub fn gui_wm_render_window_region(window: *mut Window, window_reg: Rect);
-    pub fn gui_wm_redraw_all();
-    pub fn gui_wm_top_window() -> *mut Window;
-}
-
 /// The colors of the current theme
 pub fn theme() -> &'static Theme {
-    unsafe { &*core::ptr::addr_of!(gui_theme) }
+    theme::THEME.get()
+}
+
+/// The fonts, from build/data.rs. They are never changed, the pointer is
+/// mutable only because the structs of the widgets have it so.
+pub fn font(index: usize) -> *mut Font {
+    &crate::data::fonts[index] as *const Font as *mut Font
 }
 
 pub fn font_8x16() -> *mut Font {
-    unsafe { addr_of_mut!(fonts[0]) }
+    font(0)
 }
 
 pub fn font_8x8() -> *mut Font {
-    unsafe { addr_of_mut!(fonts[1]) }
+    font(1)
 }
 
 pub fn font_5x8() -> *mut Font {
-    unsafe { addr_of_mut!(fonts[2]) }
-}
-
-pub fn wm_container() -> Rect {
-    unsafe { gui_wm_container }
+    font(2)
 }
 
 pub fn fb_planar() -> bool {

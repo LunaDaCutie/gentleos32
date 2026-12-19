@@ -4,7 +4,7 @@
 # Modified by Luna, December 2026
 # Distributed under the terms of GPL-2 License.
 #
-# File: mkdata.py - Convert bitmaps and fonts to hardcoded C data
+# File: mkdata.py - Convert bitmaps, fonts and built-in files to Rust data
 #
 
 # /// script
@@ -24,7 +24,7 @@ from PIL import Image, ImageOps
 import mkinitrd
 
 
-TARGET = "build/data.c"
+TARGET = "build/data.rs"
 FONT_MAX_CHARS = 256
 DEBUG = 0
 
@@ -66,6 +66,19 @@ def hex_str(data):
     return "".join("\\x%02x" % b for b in data)
 
 
+def readable_str(data):
+    """Printable ASCII as it is, the rest as escapes, for a Rust b"" string"""
+    return "".join(chr(b) if 32 <= b < 127 and chr(b) not in '"\\' else "\\x%02x" % b
+                   for b in data)
+
+
+def byte_str(lines, indent):
+    """A Rust byte string over several lines, b"\\ ... ", of the given lines"""
+    pad = " " * indent
+
+    return ['b"\\', *["%s%s\\" % (pad, hex_str(line)) for line in lines], pad[4:] + '"']
+
+
 def load_pbm(path):
     img = Image.open(path)
 
@@ -91,18 +104,18 @@ def process_pbm(path):
 
     img_bytes = img.tobytes()
 
-    pixel_lines = [
-        '        "%s" \\' % hex_str(img_bytes[y * pitch:(y + 1) * pitch])
-        for y in range(height)
-    ]
+    pixels = byte_str([img_bytes[y * pitch:(y + 1) * pitch] for y in range(height)], 8)
 
     lines = [
-        "global bitmap_st %s%s = {" % (prefix, name),
-        "    .size = { .width = %d, .height = %d }," % (width, height),
-        "    .bpp = 1,",
-        "    .pitch = %d," % pitch,
-        "    .pixels = (uint8_t *)",
-        *pixel_lines,
+        "pub static %s%s: Bitmap = Bitmap {" % (prefix, name),
+        "    size: Size { width: %d, height: %d }," % (width, height),
+        "    bpp: 1,",
+        "    pitch: %d," % pitch,
+        "    foreground: 0,",
+        "    alpha: 0,",
+        "    pixels: " + pixels[0],
+        *pixels[1:-1],
+        pixels[-1] + ".as_ptr(),",
         "};",
         "",
     ]
@@ -157,17 +170,15 @@ def process_font(font):
 
     img_bytes = load_font(font)
 
-    pixel_lines = [
-        '            "%s" \\' % hex_str(img_bytes[i:i + height])
-        for i in range(0, len(img_bytes), height)
-    ]
+    pixels = byte_str([img_bytes[i:i + height] for i in range(0, len(img_bytes), height)], 12)
 
     lines = [
-        "    {",
-        "        .size = { .width = %d, .height = %d }," % (width, height),
-        '        .name = "%s",' % name,
-        "        .pixels = (uint8_t *)",
-        *pixel_lines,
+        "    Font {",
+        "        size: Size { width: %d, height: %d }," % (width, height),
+        '        name: c"%s".as_ptr(),' % name,
+        "        pixels: " + pixels[0],
+        *pixels[1:-1],
+        pixels[-1] + ".as_ptr(),",
         "    },",
     ]
 
@@ -175,42 +186,37 @@ def process_font(font):
 
 
 def process_fonts():
-    lines = ["global font_st fonts[] = {"]
+    lines = ["pub static fonts: [Font; %d] = [" % len(FONTS)]
 
     for font in FONTS:
         lines += process_font(font)
 
-    lines.append("};")
+    lines.append("];")
 
     return "\n".join(lines)
 
 
 def process_builtin_file_data(index, data):
-    data_lines = [
-        '    "%s" \\' % hex_str(data[i:i + 16])
-        for i in range(0, len(data), 16)
-    ]
-    if data_lines:
-        data_lines[-1] = data_lines[-1].rstrip(" \\") + ";"
-    else:
-        data_lines = ['    "";']
+    lines = byte_str([data[i:i + 16] for i in range(0, len(data), 16)], 4)
 
-    lines = [
-        "static uint8_t builtin_file_data_%d[] __attribute__((aligned(4))) =" % index,
-        *data_lines,
+    return [
+        "static builtin_file_data_%d: Aligned<%d> = Aligned(*%s" % (index, len(data), lines[0]),
+        *lines[1:-1],
+        lines[-1] + ");",
         "",
     ]
 
-    return lines
-
 
 def process_builtin_file_entry(index, f):
+    # file_st has room for 31 bytes of the name
+    name = f["name"].encode()[:31].ljust(31, b"\0")
+
     return [
-        "    {",
-        '        .name = "%s",' % f["name"],
-        "        .type = %s," % f["type"],
-        "        .addr = builtin_file_data_%d," % index,
-        "        .size = %d," % len(f["data"]),
+        "    FileSt {",
+        '        name: *b"%s",' % readable_str(name),
+        "        kind: %d," % f["type"],
+        "        addr: &raw const builtin_file_data_%d as *mut u8," % index,
+        "        size: %d," % len(f["data"]),
         "    },",
     ]
 
@@ -230,16 +236,16 @@ def process_builtin_files():
 
     return "\n".join([
         *data_lines,
-        "global file_st builtin_files[] = {",
+        "pub static mut builtin_files: [FileSt; %d] = [" % len(paths),
         *entry_lines,
-        "};",
+        "];",
         "",
-        "global size_t builtin_files_count = %d;" % len(paths),
+        "pub const builtin_files_count: usize = %d;" % len(paths),
     ])
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Convert bitmaps and fonts to C data")
+    parser = argparse.ArgumentParser(description="Convert bitmaps, fonts and built-in files to Rust data")
     parser.add_argument("-d", "--debug", action="store_true", help="debug output")
     args = parser.parse_args()
 
@@ -247,18 +253,20 @@ def main():
     DEBUG = args.debug
 
     content = "\n".join([
-        "#include <gui.h>",
+        "// Generated by tools/mkdata.py from assets/ and vendor/, don't edit",
         "",
-        "#pragma GCC diagnostic push",
-        '#pragma GCC diagnostic ignored "-Woverlength-strings"',
+        "use crate::base::file::FileSt;",
+        "use crate::gui::{Bitmap, Font, Size};",
+        "",
+        "/// Built-in files start on a 4-byte boundary, like in the initrd",
+        "#[repr(C, align(4))]",
+        "pub struct Aligned<const N: usize>(pub [u8; N]);",
         "",
         process_bitmaps(),
         "",
         process_fonts(),
         "",
         process_builtin_files(),
-        "",
-        "#pragma GCC diagnostic pop",
         "",
     ])
 

@@ -44,11 +44,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_about: Bitmap;
-}
+use crate::data::icon_about;
 
-#[no_mangle]
 pub static app_about: AppState<App> = app(c"About", &raw const icon_about, init_app);
 
 fn draw_label(a: &mut State, line: i32, text: &CStr) {

@@ -34,11 +34,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_sudoku: Bitmap;
-}
+use crate::data::icon_sudoku;
 
-#[no_mangle]
 pub static app_sudoku: AppState<App> = app(c"Sudoku", &raw const icon_sudoku, init_app);
 
 fn count_empty_cells(a: &State) -> u32 {
@@ -83,11 +80,11 @@ fn update_status(a: &State) {
 
     unsafe {
         if let Some((digit, unit)) = find_conflict(a) {
-            gui_status_set(c"Digit %d duplicated in a %s".as_ptr(), digit as i32, UNITS[unit].as_ptr());
+            crate::status!(c"Digit %d duplicated in a %s", digit as i32, UNITS[unit].as_ptr());
         } else if count_empty_cells(a) != 0 {
-            gui_status_set(c"Remaining: %u  \xb3  N: New game".as_ptr(), count_empty_cells(a));
+            crate::status!(c"Remaining: %u  \xb3  N: New game", count_empty_cells(a));
         } else {
-            gui_status_set(c"Solved, good job!  \xb3  N: New game".as_ptr());
+            crate::status!(c"Solved, good job!  \xb3  N: New game");
         }
     }
 }

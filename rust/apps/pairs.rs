@@ -154,32 +154,8 @@ struct Ui {
 
 static UI: AppSlot<Ui> = AppSlot::new();
 
-extern "C" {
-    static icon_pairs: Bitmap;
-    static glyph_mn_bbchick_2x: Bitmap;
-    static glyph_mn_beaver_2x: Bitmap;
-    static glyph_mn_cactus_2x: Bitmap;
-    static glyph_mn_dolphin_2x: Bitmap;
-    static glyph_mn_drmcamel_2x: Bitmap;
-    static glyph_mn_elephant_2x: Bitmap;
-    static glyph_mn_flamingo_2x: Bitmap;
-    static glyph_mn_horsefac_2x: Bitmap;
-    static glyph_mn_monkey_2x: Bitmap;
-    static glyph_mn_mushroom_2x: Bitmap;
-    static glyph_mn_octopus_2x: Bitmap;
-    static glyph_mn_pandafac_2x: Bitmap;
-    static glyph_mn_palmtree_2x: Bitmap;
-    static glyph_mn_pumpkin_2x: Bitmap;
-    static glyph_mn_rabbit_2x: Bitmap;
-    static glyph_mn_robotfac_2x: Bitmap;
-    static glyph_mn_sloth_2x: Bitmap;
-    static glyph_mn_snail_2x: Bitmap;
-    static glyph_mn_tigerfac_2x: Bitmap;
-    static glyph_mn_trex_2x: Bitmap;
-    static glyph_mn_tulip_2x: Bitmap;
-}
+use crate::data::{icon_pairs, glyph_mn_bbchick_2x, glyph_mn_beaver_2x, glyph_mn_cactus_2x, glyph_mn_dolphin_2x, glyph_mn_drmcamel_2x, glyph_mn_elephant_2x, glyph_mn_flamingo_2x, glyph_mn_horsefac_2x, glyph_mn_monkey_2x, glyph_mn_mushroom_2x, glyph_mn_octopus_2x, glyph_mn_pandafac_2x, glyph_mn_palmtree_2x, glyph_mn_pumpkin_2x, glyph_mn_rabbit_2x, glyph_mn_robotfac_2x, glyph_mn_sloth_2x, glyph_mn_snail_2x, glyph_mn_tigerfac_2x, glyph_mn_trex_2x, glyph_mn_tulip_2x};
 
-#[no_mangle]
 pub static app_pairs: AppState<App> = app(c"Pairs", &raw const icon_pairs, init_app);
 
 fn icon(i: u8) -> *const Bitmap {
@@ -247,9 +223,9 @@ fn update_status(a: &Ui) {
 
     unsafe {
         if rust_pairs_won() != 0 {
-            gui_status_set(c"You won after %d tries! Click to play again".as_ptr(), rust_pairs_tries());
+            crate::status!(c"You won after %d tries! Click to play again", rust_pairs_tries());
         } else {
-            gui_status_set(c"Tries: %d".as_ptr(), rust_pairs_tries());
+            crate::status!(c"Tries: %d", rust_pairs_tries());
         }
     }
 }

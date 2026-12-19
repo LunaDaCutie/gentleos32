@@ -33,19 +33,15 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-#[no_mangle]
 pub static app_launcher: AppState<App> = app(c"Apps", NULL_BITMAP, init_app);
 
-unsafe fn app_at(index: i32) -> *mut App {
-    *core::ptr::addr_of_mut!(gui_apps).cast::<*mut App>().add(index as usize)
-}
 
 unsafe extern "C" fn close_window(window: *mut Window) {
     STATE.close(window, &app_launcher);
 }
 
 unsafe extern "C" fn on_button_up(widget: *mut Widget, event: Event, pos: Point) {
-    let app = app_at((*widget).tag1);
+    let app = app_at((*widget).tag1 as usize);
 
     gui_button_on_pointer_up(widget, event, pos);
     close_window((*widget).window);
@@ -81,8 +77,8 @@ unsafe extern "C" fn init_app() -> i32 {
         button.rect = Rect::new(GRID_X + (i % GRID_COLS) * STRIDE_X, GRID_Y + (i / GRID_COLS) * STRIDE_Y, BUTTON_WIDTH, BUTTON_HEIGHT);
         button.on_pointer_up = Some(on_button_up);
 
-        if (i as u32) < gui_apps_count {
-            let app = &*app_at(i);
+        if (i as usize) < app_count() {
+            let app = &*app_at(i as usize);
             button.bitmap = app.icon as *mut Bitmap;
             button.label = app.name;
             button.font = font_5x8();

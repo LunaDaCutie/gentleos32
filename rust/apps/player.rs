@@ -84,18 +84,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_player: Bitmap;
-    static icon_player_prev: Bitmap;
-    static icon_player_play: Bitmap;
-    static icon_player_pause: Bitmap;
-    static icon_player_stop: Bitmap;
-    static icon_player_next: Bitmap;
-    static icon_player_autoplay: Bitmap;
-    static icon_player_shuffle: Bitmap;
-}
+use crate::data::{icon_player, icon_player_prev, icon_player_play, icon_player_pause, icon_player_stop, icon_player_next, icon_player_autoplay, icon_player_shuffle};
 
-#[no_mangle]
 pub static app_player: AppState<App> = app(c"Player", &raw const icon_player, init_app);
 
 /// The speaker knows which app plays by this pointer
@@ -146,13 +136,13 @@ fn update_status(a: &State) {
     }
 
     let fmt = match a.play_state {
-        _ if a.song_count == 0 => return unsafe { gui_status_set(c"No songs found".as_ptr()) },
+        _ if a.song_count == 0 => return unsafe { crate::status!(c"No songs found") },
         speaker::PLAYING => c"Playing: %s",
         speaker::PAUSED => c"Paused: %s",
         _ => c"Stopped: %s",
     };
 
-    unsafe { gui_status_set(fmt.as_ptr(), song_name(a, cur_index(a))) };
+    unsafe { crate::status!(fmt, song_name(a, cur_index(a))) };
 }
 
 fn draw_title(a: &mut State) {
@@ -293,7 +283,7 @@ fn toggle_mode(widget: &mut Widget, name: &CStr) {
     widget.active ^= 1;
 
     let state = if widget.active != 0 { c"enabled" } else { c"disabled" };
-    unsafe { gui_status_set(c"%s %s".as_ptr(), name.as_ptr(), state.as_ptr()) };
+    unsafe { crate::status!(c"%s %s", name.as_ptr(), state.as_ptr()) };
 }
 
 unsafe extern "C" fn on_button_down(widget: *mut Widget, event: Event, pos: Point) {

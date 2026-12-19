@@ -36,19 +36,18 @@ KERNEL_LDFLAGS  := -m elf_i386 -nostdlib -z nodefaultlib \
                    -z noexecstack --no-warn-rwx-segments \
                    --orphan-handling=warn
 
-KERNEL_SUBDIRS  := lib kernel gui
+KERNEL_SUBDIRS  := kernel
 KERNEL_C_SRCS   := $(foreach d,$(KERNEL_SUBDIRS),$(wildcard $(d)/*.c))
 KERNEL_S_SRCS   := $(foreach d,$(KERNEL_SUBDIRS),$(wildcard $(d)/*.s))
 KERNEL_SRCS     := $(KERNEL_C_SRCS) $(KERNEL_S_SRCS)
 KERNEL_OBJS     := $(patsubst %.c,$(BUILDDIR)/%.o,$(KERNEL_C_SRCS)) \
-                   $(patsubst %.s,$(BUILDDIR)/%.o,$(KERNEL_S_SRCS)) \
-                   $(BUILDDIR)/data.o
+                   $(patsubst %.s,$(BUILDDIR)/%.o,$(KERNEL_S_SRCS))
 KERNEL_DEPS     := $(KERNEL_OBJS:.o=.d)
 
 # The Rust code, built with only Rust's core library for the Pentium
 RUSTC           := rustc
 RUST_TARGET     := i586-unknown-linux-gnu
-RUST_SRCS       := $(shell find rust -name "*.rs")
+RUST_SRCS       := $(shell find rust -name "*.rs") $(BUILDDIR)/data.rs
 RUST_LIB        := $(BUILDDIR)/rust/libgentlers.a
 RUST_FLAGS      := --edition 2021 --crate-type staticlib --crate-name gentlers \
                    --target $(RUST_TARGET) -C target-cpu=pentium \
@@ -116,12 +115,10 @@ $(KERNEL_HIMEM_BIN): $(KERNEL_HIMEM_ELF)
 $(KERNEL_LOMEM_BIN): $(KERNEL_LOMEM_ELF)
 	$(OBJCOPY) -O binary $< $@
 
-$(BUILDDIR)/data.o: $(BUILDDIR)/data.c
-	$(CC) $(KERNEL_CFLAGS) -MMD -MP -c $< -o $@
-
 ALWAYS_REBUILD:
 
-$(BUILDDIR)/data.c: ALWAYS_REBUILD | $(OBJDIRS)
+# Rewritten only when the assets change, so Rust isn't always rebuilt
+$(BUILDDIR)/data.rs: ALWAYS_REBUILD | $(OBJDIRS)
 	python3 ./tools/mkdata.py
 
 $(BUILDDIR)/%.o: %.c | $(OBJDIRS)

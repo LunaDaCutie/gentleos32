@@ -233,11 +233,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_notepad: Bitmap;
-}
+use crate::data::icon_notepad;
 
-#[no_mangle]
 pub static app_notepad: AppState<App> = app(c"Notepad", &raw const icon_notepad, init_app);
 
 fn draw_info(a: &mut State) {
@@ -310,7 +307,7 @@ fn update(a: &mut State) {
 
 fn insert(ch: u8) {
     if rust_notepad_insert(ch) == 0 {
-        unsafe { gui_status_set(c"Notepad is full".as_ptr()) };
+        unsafe { crate::status!(c"Notepad is full") };
     }
 }
 
@@ -351,7 +348,7 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
     }
 
     if (*window).active != 0 {
-        gui_status_set(c"Type to write  \xb3  Arrows, Home, End, PgUp, PgDn to move".as_ptr());
+        crate::status!(c"Type to write  \xb3  Arrows, Home, End, PgUp, PgDn to move");
     }
 }
 

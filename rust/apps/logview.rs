@@ -28,7 +28,6 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-#[no_mangle]
 pub static app_logview: AppState<App> = app(c"Log Viewer", NULL_BITMAP, init_app);
 
 fn draw_logs(a: &mut State) {

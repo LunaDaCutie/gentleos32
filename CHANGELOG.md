@@ -2,6 +2,29 @@
 
 Changes made in Luna's version of GentleOS/32.
 
+## R0.0.1b - 2026-12-19
+
+The GUI is now written in Rust, which makes everything after the boot
+loader Rust. Only the boot loader (`boot/`, in C and assembly) and the
+start-up and interrupt code of the kernel (`kernel/core.s`) are left.
+
+### Changed
+
+- The GUI is now written in Rust, in `rust/gui/`: the window manager,
+  windows, buttons, lists and progress bars, drawing on surfaces, the
+  screen in both the 16 and the 256 color modes, the mouse pointer,
+  dragging windows, the panel, the status bar, the wallpapers, the themes
+  and the boot screen. It looks and works the same as before
+- The bitmaps, fonts and built-in songs are now made into Rust
+  (`build/data.rs`) instead of C, by `tools/mkdata.py`
+- The last C of the kernel is gone: the `snprintf` of `lib/printf.c` is
+  replaced by Rust, which passes the arguments as an array, and the unused
+  `lib/cpu.s` and C headers are removed, with `tools/cproto.pl` which made
+  them
+- Apps set the status bar with `status!()`, which takes the same
+  printf-style formats as before
+- The disk image is 18 KB smaller
+
 ## R0.0.1a - 2026-12-19
 
 All the apps are now written in Rust, windows and drawing included. The

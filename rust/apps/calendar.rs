@@ -48,11 +48,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_calendar: Bitmap;
-}
+use crate::data::icon_calendar;
 
-#[no_mangle]
 pub static app_calendar: AppState<App> = app(c"Calendar", &raw const icon_calendar, init_app);
 
 fn draw_month_label(a: &mut State) {

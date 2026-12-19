@@ -4,8 +4,7 @@
 // File: kernel/debug.rs - Debug routines (was kernel/debug.c)
 //
 // The debug log goes to the serial port (or QEMU's debug port) and into a
-// buffer of text that the Log app shows. krn_debug_printf itself stays in
-// C (lib/printf.c), since it takes "...", and calls krn_debug_vprintf.
+// buffer of text that the Log app shows. Write to it with krn_print!().
 
 use crate::base::printf::{format, VaList};
 use crate::krn_print;
@@ -16,9 +15,10 @@ pub const COLS: usize = 60;
 
 const UART_MODE_DEBUG: i32 = 2;
 
-/// Set by the GUI, to show failed assertions in the status bar
-#[no_mangle]
-pub static krn_debug_status_cb: AppState<Option<unsafe extern "C" fn(*const u8, ...)>> = AppState::new(None);
+/// Set by the GUI, to show failed assertions in the status bar. It takes
+/// a printf-style format and its arguments, see va_args!().
+#[allow(non_upper_case_globals)]
+pub static krn_debug_status_cb: AppState<Option<unsafe fn(*const u8, *const u32)>> = AppState::new(None);
 
 #[no_mangle]
 pub static krn_debug_buffer: AppState<[[u8; COLS]; ROWS]> = AppState::new([[0; COLS]; ROWS]);
@@ -76,9 +76,8 @@ pub extern "C" fn krn_debug_putc(c: u8) {
     }
 }
 
-/// Called by krn_debug_printf in lib/printf.c
-#[no_mangle]
-pub unsafe extern "C" fn krn_debug_vprintf(fmt: *const u8, args: *const u32) {
+/// Write a printf-style format to the log, see krn_print!()
+pub unsafe fn krn_debug_vprintf(fmt: *const u8, args: *const u32) {
     static BUF: AppState<[u8; 128]> = AppState::new([0; 128]);
     let buf = BUF.get();
 
@@ -100,7 +99,7 @@ pub unsafe extern "C" fn krn_debug_assert(expr: i32, file: *const u8, line: u32)
     krn_print!("Fatal: Assertion failed (%s:%u)\n", file, line);
 
     if let Some(cb) = *krn_debug_status_cb.get() {
-        cb(b"Assert failed (%s:%u)\0".as_ptr(), file, line);
+        cb(b"Assert failed (%s:%u)\0".as_ptr(), crate::va_args!(file, line).as_ptr());
     }
 
     crate::base::sleep::halt();

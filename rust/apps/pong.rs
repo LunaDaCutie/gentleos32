@@ -237,22 +237,19 @@ struct Ui {
 
 static UI: AppSlot<Ui> = AppSlot::new();
 
-extern "C" {
-    static icon_pong: Bitmap;
-}
+use crate::data::icon_pong;
 
-#[no_mangle]
 pub static app_pong: AppState<App> = app(c"Pong", &raw const icon_pong, init_app);
 
 fn update_status(a: &Ui) {
     unsafe {
         match a.phase {
-            Phase::Ready => gui_status_set(c"Press space to start  \xb3  Move with up/down or w/s".as_ptr()),
-            Phase::Playing => gui_status_set(c"First to %d wins  \xb3  Press 'p' to pause".as_ptr(), WIN_SCORE),
-            Phase::Paused => gui_status_set(c"Paused  \xb3  Press 'p' to resume".as_ptr()),
+            Phase::Ready => crate::status!(c"Press space to start  \xb3  Move with up/down or w/s"),
+            Phase::Playing => crate::status!(c"First to %d wins  \xb3  Press 'p' to pause", WIN_SCORE),
+            Phase::Paused => crate::status!(c"Paused  \xb3  Press 'p' to resume"),
             Phase::Over => {
                 let winner = if rust_pong_score(0) > rust_pong_score(1) { c"You win!" } else { c"Computer wins!" };
-                gui_status_set(c"%s  \xb3  Press space to play again".as_ptr(), winner.as_ptr())
+                crate::status!(c"%s  \xb3  Press space to play again", winner.as_ptr())
             }
         }
     }
@@ -317,14 +314,12 @@ fn draw_moved(a: &mut Ui, old_player: Rect, old_cpu: Rect, old_ball: Rect) {
     a.win.rect(old_ball, bg);
     draw_objects(a);
 
-    unsafe {
-        if player.y != old_player.y {
-            a.win.render(gui_rect_enclose(player, old_player));
-        }
+    if player.y != old_player.y {
+        a.win.render(gui_rect_enclose(player, old_player));
+    }
 
-        if cpu.y != old_cpu.y {
-            a.win.render(gui_rect_enclose(cpu, old_cpu));
-        }
+    if cpu.y != old_cpu.y {
+        a.win.render(gui_rect_enclose(cpu, old_cpu));
     }
 
     if ball.x != old_ball.x || ball.y != old_ball.y {

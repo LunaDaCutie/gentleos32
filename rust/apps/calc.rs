@@ -180,11 +180,8 @@ struct State {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-extern "C" {
-    static icon_calc: Bitmap;
-}
+use crate::data::icon_calc;
 
-#[no_mangle]
 pub static app_calc: AppState<App> = app(c"Calculator", &raw const icon_calc, init_app);
 
 fn update_display(a: &mut State) {
@@ -192,7 +189,7 @@ fn update_display(a: &mut State) {
     let mut buf = [0u8; 32];
     let len = calc().display(&mut buf);
     let text = core::ffi::CStr::from_bytes_until_nul(&buf).unwrap_or(c"");
-    let rect = unsafe { gui_rect_shrink(Rect::new(0, DISPLAY_Y, GRID_WIDTH, DISPLAY_HEIGHT), 1) };
+    let rect = gui_rect_shrink(Rect::new(0, DISPLAY_Y, GRID_WIDTH, DISPLAY_HEIGHT), 1);
     let font = font_8x16();
     let (fw, fh) = unsafe { ((*font).size.width, (*font).size.height) };
 
