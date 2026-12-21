@@ -7,6 +7,7 @@
 // in kernel/core.s. Every function C still calls keeps its name and C ABI,
 // the prototypes are in include/kernel.h.
 
+pub mod ata;
 pub mod cpu;
 pub mod debug;
 pub mod event;

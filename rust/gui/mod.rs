@@ -44,7 +44,7 @@ pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
 pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.1d";
+pub const VERSION: &CStr = c"R0.0.2a";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 
@@ -345,7 +345,10 @@ impl<const P: usize, const N: usize> AppWindow<P, N> {
     }
 
     pub fn add(&mut self, widget: *mut Widget) {
-        unsafe { gui_window_add_widget(&mut self.window, widget) };
+        let err = unsafe { gui_window_add_widget(&mut self.window, widget) };
+
+        // N counts the title bar and the close button too
+        crate::kassert!(err == 0);
     }
 
     /// Draw the frame, the background and the widgets
@@ -467,6 +470,7 @@ impl<T> AppSlot<T> {
 
 /// A short text for the screen, made with write!(). Text that doesn't
 /// fit is cut off. N includes the final 0.
+#[derive(Clone, Copy)]
 pub struct Text<const N: usize> {
     buf: [u8; N],
     len: usize,

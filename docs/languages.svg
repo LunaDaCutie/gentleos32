@@ -2,22 +2,22 @@
 <style>text { font: 13px sans-serif; fill: #57606a; }</style>
 <clipPath id="round"><rect y="8" width="640" height="10" rx="5"/></clipPath>
 <g clip-path="url(#round)">
-<rect x="0.00" y="8" width="563.45" height="10" fill="#dea584"/>
-<rect x="563.45" y="8" width="25.06" height="10" fill="#3572a5"/>
-<rect x="588.51" y="8" width="24.14" height="10" fill="#6e4c13"/>
-<rect x="612.65" y="8" width="14.65" height="10" fill="#555555"/>
-<rect x="627.30" y="8" width="6.01" height="10" fill="#427819"/>
-<rect x="633.31" y="8" width="4.38" height="10" fill="#e34c26"/>
-<rect x="637.69" y="8" width="1.93" height="10" fill="#0298c3"/>
-<rect x="639.62" y="8" width="0.22" height="10" fill="#89e051"/>
+<rect x="0.00" y="8" width="564.51" height="10" fill="#dea584"/>
+<rect x="564.51" y="8" width="24.71" height="10" fill="#3572a5"/>
+<rect x="589.23" y="8" width="23.80" height="10" fill="#6e4c13"/>
+<rect x="613.03" y="8" width="14.45" height="10" fill="#555555"/>
+<rect x="627.48" y="8" width="5.92" height="10" fill="#427819"/>
+<rect x="633.40" y="8" width="4.32" height="10" fill="#e34c26"/>
+<rect x="637.72" y="8" width="1.90" height="10" fill="#0298c3"/>
+<rect x="639.62" y="8" width="0.21" height="10" fill="#89e051"/>
 <rect x="639.84" y="8" width="0.16" height="10" fill="#384d54"/>
 </g>
 <circle cx="6" cy="36" r="5" fill="#dea584"/>
-<text x="16" y="40">Rust <tspan fill="#8b949e">88.0%</tspan></text>
+<text x="16" y="40">Rust <tspan fill="#8b949e">88.2%</tspan></text>
 <circle cx="166" cy="36" r="5" fill="#3572a5"/>
 <text x="176" y="40">Python <tspan fill="#8b949e">3.9%</tspan></text>
 <circle cx="326" cy="36" r="5" fill="#6e4c13"/>
-<text x="336" y="40">Assembly <tspan fill="#8b949e">3.8%</tspan></text>
+<text x="336" y="40">Assembly <tspan fill="#8b949e">3.7%</tspan></text>
 <circle cx="486" cy="36" r="5" fill="#555555"/>
 <text x="496" y="40">C <tspan fill="#8b949e">2.3%</tspan></text>
 <circle cx="6" cy="58" r="5" fill="#427819"/>

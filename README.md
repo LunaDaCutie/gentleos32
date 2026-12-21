@@ -57,10 +57,21 @@ gets faster and busier the farther you get.
 
 ## Notepad
 
-A simple text editor. There is no saving yet, so the text is lost when
-the window closes.
+A simple text editor. Ctrl+S saves the text as a .txt file on a FAT
+disk, after turning on Disks in Settings.
 
 <img src="docs/notepad.png" width="400" alt="Notepad">
+
+## Files
+
+Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks and
+CompactFlash cards, and opens text files in Notepad. To try it in QEMU,
+make a disk image from a folder and add it as a hard disk:
+
+```
+tools/mkfatimg.py --fat 16 --size 32 --mbr disk.img some/folder
+qemu-system-i386 -fda gentleos32-disk.img -hda disk.img -boot a
+```
 
 ## Life, written in Rust
 
@@ -85,9 +96,9 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.0% | 471.3 KB |
+| Rust | 88.2% | 478.9 KB |
 | Python | 3.9% | 21.0 KB |
-| Assembly | 3.8% | 20.2 KB |
+| Assembly | 3.7% | 20.2 KB |
 | C | 2.3% | 12.3 KB |
 | Makefile | 0.9% | 5.0 KB |
 | HTML | 0.7% | 3.7 KB |
@@ -95,7 +106,7 @@ rustup target add i586-unknown-linux-gnu
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 535 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 543 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

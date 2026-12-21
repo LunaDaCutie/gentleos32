@@ -8,6 +8,7 @@
 // The prototypes for C are in include/lib.h.
 
 pub mod errors;
+pub mod fat;
 pub mod file;
 pub mod heap;
 pub mod key;

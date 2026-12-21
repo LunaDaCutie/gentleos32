@@ -15,6 +15,7 @@ pub mod calendar;
 pub mod card;
 pub mod clock;
 pub mod demos;
+pub mod files;
 pub mod fonts;
 pub mod freecell;
 pub mod game2048;

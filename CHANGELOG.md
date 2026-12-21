@@ -2,6 +2,20 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.2a - 2026-12-21
+
+### Added
+
+- Hard disks and CompactFlash cards on IDE (ATA) are found at boot, with
+  their FAT12, FAT16 and FAT32 partitions, as drives from C:
+- A Files app, to browse the drives and folders, with long file names.
+  Enter or a double click opens a folder, or a text file in Notepad
+- Notepad saves with Ctrl+S, as a .txt file: back to the file it opened,
+  or under a new name in the folder shown in Files
+- Settings has a Disks section, to turn on saving to the disks. It is off
+  at each boot, to keep the disks of a real machine safe
+- `tools/mkfatimg.py` makes FAT disk images from a folder, for testing
+
 ## R0.0.1d - 2026-12-19
 
 ### Changed

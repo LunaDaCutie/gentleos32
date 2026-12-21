@@ -3,7 +3,9 @@
 //
 // File: apps/notepad.rs - Simple text editor (was apps/notepad.c)
 //
-// The text is kept in memory only, there is no saving yet.
+// Files opens text files in it, see open_text(). Ctrl+S saves the text as
+// a .txt file: back to the file it came from, or under a new name, in the
+// folder shown in Files (or C:\).
 //
 // The text is one buffer of chars. Rows are the lines as shown: a line
 // longer than the window wraps onto the next row.
@@ -206,6 +208,8 @@ pub extern "C" fn rust_notepad_row_end(row: i32) -> i32 {
 use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL};
 use crate::gui::*;
 use crate::kernel::event::Event;
+use crate::base::fat;
+use crate::base::heap::{heap_alloc, heap_free};
 use crate::text;
 
 const PADDING: i32 = 6;
@@ -229,6 +233,17 @@ const TAB_SPACES: usize = 4;
 struct State {
     win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 2>,
     top: i32, // The first row shown
+    file_name: Text<48>,
+    /// Where the file is: its drive, or -1 if not saved yet, and folder
+    file_vol: i32,
+    file_dir: u32,
+
+    /// Asking for a name to save as, in the info line
+    naming: bool,
+    new_name: Text<48>,
+    new_vol: usize,
+    new_dir: u32,
+    new_path: Text<72>,
 }
 
 static STATE: AppSlot<State> = AppSlot::new();
@@ -252,8 +267,26 @@ fn draw_info(a: &mut State) {
     );
 
     a.win.rect(rect, t.widget_bg);
+
+    if a.naming {
+        let path = core::str::from_utf8(a.new_path.as_bytes()).unwrap_or("");
+        let name = core::str::from_utf8(a.new_name.as_bytes()).unwrap_or("");
+        let prompt = text!(80, "Save as: {}{}_", path, name);
+        a.win.text_at(PADDING, INFO_Y, font_8x8(), prompt.as_cstr(), t.widget_fg, t.widget_bg);
+        a.win.text_cr(rect, 0, font_8x8(), c"Enter: Save  Esc: Cancel", t.title_inact_fg, t.widget_bg);
+        a.win.render(rect);
+        return;
+    }
+
     a.win.text_at(PADDING, INFO_Y, font_8x8(), info.as_cstr(), t.widget_fg, t.widget_bg);
-    a.win.text_cr(rect, 0, font_8x8(), c"Not saved, text is lost on close", t.title_inact_fg, t.widget_bg);
+
+    let note = if a.file_vol < 0 {
+        text!(64, "Ctrl+S: Save")
+    } else {
+        text!(64, "{}  Ctrl+S: Save", core::str::from_utf8(a.file_name.as_bytes()).unwrap_or("File"))
+    };
+
+    a.win.text_cr(rect, 0, font_8x8(), note.as_cstr(), t.title_inact_fg, t.widget_bg);
     a.win.render(rect);
 }
 
@@ -312,6 +345,18 @@ fn insert(ch: u8) {
 }
 
 unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
+    let a = STATE.get();
+
+    if a.naming {
+        naming_key(a, event);
+        return;
+    }
+
+    if event.key_code() == code::S && event.key_mods() & KEY_MOD_CTRL != 0 {
+        start_save(a);
+        return;
+    }
+
     match event.key_code() {
         code::LEFT => rust_notepad_move(MOVE_LEFT),
         code::RIGHT => rust_notepad_move(MOVE_RIGHT),
@@ -342,13 +387,169 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     update(STATE.get());
 }
 
+/// Save the text to a file, with CR LF line ends like DOS and Windows
+fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
+    let e = EDITOR.get();
+    let text = &e.text[..e.len];
+    let lines = text.iter().filter(|&&c| c == b'\n').count();
+    let size = text.len() + lines;
+    let buf = unsafe { heap_alloc(size.max(1), c"Notepad file".as_ptr() as *const u8, 0) };
+
+    if buf.is_null() {
+        unsafe { crate::status!(c"Not enough memory to save") };
+        return;
+    }
+
+    let data = unsafe { core::slice::from_raw_parts_mut(buf, size) };
+    let mut n = 0;
+
+    for &c in text {
+        if c == b'\n' {
+            data[n] = b'\r';
+            n += 1;
+        }
+
+        data[n] = c;
+        n += 1;
+    }
+
+    let result = fat::write_file(vol, dir, name, data);
+    unsafe { heap_free(buf) };
+
+    match result {
+        Ok(()) => {
+            a.file_vol = vol as i32;
+            a.file_dir = dir;
+            a.file_name.clear();
+            name.iter().for_each(|&c| a.file_name.push(c));
+
+            let shown = core::str::from_utf8(name).unwrap_or("the file");
+            let msg = text!(80, "Saved {}", shown);
+            unsafe { crate::status!(c"%s", msg.ptr()) };
+            unsafe { super::files::refresh() };
+        }
+        Err(why) => {
+            let msg = text!(80, "Not saved: {}", why);
+            unsafe { crate::status!(c"%s", msg.ptr()) };
+        }
+    }
+
+    draw_info(a);
+}
+
+/// Ctrl+S: save to the file the text came from, or ask for a name
+fn start_save(a: &mut State) {
+    if a.file_vol >= 0 {
+        let name = a.file_name;
+        save(a, a.file_vol as usize, a.file_dir, name.as_bytes());
+        return;
+    }
+
+    if fat::count() == 0 {
+        unsafe { crate::status!(c"Not saved: no FAT disk found") };
+        return;
+    }
+
+    // The folder open in Files, or the root of the first drive
+    let (vol, dir, path) = super::files::current_folder().unwrap_or_else(|| {
+        let mut p = Text::<72>::new();
+        p.push(fat::volume(0).letter);
+        b":\\".iter().for_each(|&c| p.push(c));
+        (0, 0, p)
+    });
+
+    a.naming = true;
+    a.new_vol = vol;
+    a.new_dir = dir;
+    a.new_path = path;
+    a.new_name.clear();
+    draw_info(a);
+}
+
+/// Keys while asking for a name, the extension .txt is added if none
+fn naming_key(a: &mut State, event: Event) {
+    match event.key_code() {
+        code::ESC => a.naming = false,
+        code::BKSP => {
+            let mut t = Text::<48>::new();
+            let b = a.new_name.as_bytes();
+            b[..b.len().saturating_sub(1)].iter().for_each(|&c| t.push(c));
+            a.new_name = t;
+        }
+        code::ENTER => {
+            if a.new_name.as_bytes().is_empty() {
+                return;
+            }
+
+            if !a.new_name.as_bytes().contains(&b'.') {
+                b".txt".iter().for_each(|&c| a.new_name.push(c));
+            }
+
+            a.naming = false;
+            let name = a.new_name;
+            save(a, a.new_vol, a.new_dir, name.as_bytes());
+        }
+        _ => {
+            let ch = key_char_for_code(event.key_code(), event.key_mods());
+
+            if (b' '..=b'~').contains(&ch) && a.new_name.as_bytes().len() < 40 {
+                a.new_name.push(ch);
+            }
+        }
+    }
+
+    draw_info(a);
+}
+
+/// Open the text of a file in Notepad, in place of what was there. It is
+/// saved back to vol and dir.
+pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
+    gui_launch_app(app_notepad.get());
+
+    if !STATE.is_open() {
+        return;
+    }
+
+    let a = STATE.get();
+    let mut full = false;
+
+    rust_notepad_reset();
+
+    for &c in data {
+        let ok = match c {
+            b'\r' => true,
+            b'\t' => (0..TAB_SPACES).all(|_| rust_notepad_insert(b' ') != 0),
+            b'\n' | b' '..=b'~' => rust_notepad_insert(c) != 0,
+            _ => rust_notepad_insert(b'?') != 0,
+        };
+
+        if !ok {
+            full = true;
+            break;
+        }
+    }
+
+    EDITOR.get().cursor = 0;
+    a.top = 0;
+    a.naming = false;
+    a.file_vol = vol as i32;
+    a.file_dir = dir;
+    a.file_name.clear();
+    name.iter().take(40).for_each(|&c| a.file_name.push(c));
+    update(a);
+
+    if full {
+        crate::status!(c"The file is long, only the first %u chars are shown", TEXT_MAX as u32);
+    }
+}
+
 unsafe extern "C" fn on_active_change(window: *mut Window) {
     if (*window).visible != 0 {
         draw_text(STATE.get());
     }
 
     if (*window).active != 0 {
-        crate::status!(c"Type to write  \xb3  Arrows, Home, End, PgUp, PgDn to move");
+        crate::status!(c"Type to write  \xb3  Arrows, PgUp, PgDn to move  \xb3  Ctrl+S: Save");
     }
 }
 
@@ -376,6 +577,12 @@ unsafe extern "C" fn init_app() -> i32 {
     };
 
     rust_notepad_reset();
+    a.file_name.clear();
+    a.file_vol = -1;
+    a.file_dir = 0;
+    a.naming = false;
+    a.new_name.clear();
+    a.new_path.clear();
 
     a.win.init(WIDTH, HEIGHT, c"Notepad");
     a.win.window.draw = Some(draw_window);

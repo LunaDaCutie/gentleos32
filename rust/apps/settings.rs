@@ -24,13 +24,19 @@ const MODE_Y: i32 = DISPLAY_Y + LABEL_HEIGHT + LABEL_SPACING;
 const MODE_HINT_Y: i32 = MODE_Y + LABEL_HEIGHT + LABEL_SPACING;
 const RESTART_Y: i32 = MODE_HINT_Y + LABEL_HEIGHT * 2 + LABEL_SPACING + 8;
 
+// The Disks section: writing to the FAT disks, off at boot
+const DISKS_Y: i32 = RESTART_Y + BUTTON_HEIGHT + PADDING + 4;
+const WRITE_Y: i32 = DISKS_Y + LABEL_HEIGHT + LABEL_SPACING;
+const WRITE_HINT_Y: i32 = WRITE_Y + BUTTON_HEIGHT + 8;
+
 const WIDTH: i32 = PADDING + BUTTON_WIDTH + PADDING;
-const HEIGHT: i32 = RESTART_Y + BUTTON_HEIGHT + PADDING;
+const HEIGHT: i32 = WRITE_HINT_Y + LABEL_HEIGHT * 2 + 2 + PADDING;
 
 struct State {
-    win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 4>,
+    win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 5>,
     logo_button: Widget,
     restart_button: Widget,
+    write_button: Widget,
 }
 
 static STATE: AppSlot<State> = AppSlot::new();
@@ -60,6 +66,22 @@ unsafe extern "C" fn on_logo_button_down(widget: *mut Widget, event: Event, pos:
     gui_wm_redraw_all();
 }
 
+fn update_write_button(a: &mut State) {
+    let on = *crate::base::fat::WRITE_ENABLED.get();
+
+    a.write_button.active = on as i32;
+    a.write_button.label = if on { c"Disk writing: On" } else { c"Disk writing: Off" }.as_ptr();
+}
+
+unsafe extern "C" fn on_write_button_down(widget: *mut Widget, event: Event, pos: Point) {
+    let on = crate::base::fat::WRITE_ENABLED.get();
+    *on = !*on;
+    update_write_button(STATE.get());
+
+    crate::status!(if *on { c"Files can be saved to the disks" } else { c"The disks are read only" });
+    gui_button_on_pointer_down(widget, event, pos);
+}
+
 unsafe extern "C" fn on_restart_button_down(_: *mut Widget, _: Event, _: Point) {
     crate::kernel::ps2::krn_ps2_reboot();
 }
@@ -79,6 +101,9 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
     a.win.text_at(PADDING, DISPLAY_Y, font_8x8(), c"Display", t.widget_fg, t.widget_bg);
     a.win.text_at(PADDING, MODE_Y, font_8x8(), mode.as_cstr(), t.widget_fg, t.widget_bg);
     a.win.text_at(PADDING, MODE_HINT_Y, font_8x8(), c"Restart, press M while booting", t.title_inact_fg, t.widget_bg);
+    a.win.text_at(PADDING, DISKS_Y, font_8x8(), c"Disks", t.widget_fg, t.widget_bg);
+    a.win.text_at(PADDING, WRITE_HINT_Y, font_8x8(), c"Saving files to the FAT disks.", t.title_inact_fg, t.widget_bg);
+    a.win.text_at(PADDING, WRITE_HINT_Y + LABEL_HEIGHT + 2, font_8x8(), c"Turned off at each boot.", t.title_inact_fg, t.widget_bg);
     a.win.text_at(PADDING, MODE_HINT_Y + LABEL_HEIGHT + 2, font_8x8(), c"and pick another. It's saved.", t.title_inact_fg, t.widget_bg);
 
     gui_window_draw_widgets(window);
@@ -109,6 +134,12 @@ unsafe extern "C" fn init_app() -> i32 {
     a.restart_button.label = c"Restart".as_ptr();
     a.restart_button.on_pointer_down = Some(on_restart_button_down);
     a.win.add(&mut a.restart_button);
+
+    gui_button_init(&mut a.write_button);
+    a.write_button.rect = Rect::new(PADDING, WRITE_Y, BUTTON_WIDTH, BUTTON_HEIGHT);
+    a.write_button.on_pointer_down = Some(on_write_button_down);
+    a.win.add(&mut a.write_button);
+    update_write_button(a);
 
     app_settings.get().main_window = a.win.win();
 
