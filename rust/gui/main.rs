@@ -6,7 +6,6 @@
 
 use super::fb::{gui_fb_flush, gui_fb_init, gui_planar_init, gui_pointer_init, gui_pointer_move};
 use super::splash::gui_splash;
-use super::wallpaper::gui_wallpaper_set;
 use super::widget::{gui_window_on_pointer_alt, gui_window_on_pointer_down, gui_window_on_pointer_move, gui_window_on_pointer_up};
 use super::wm::{gui_wm_add_window, gui_wm_find_window, gui_wm_free_slots, gui_wm_init, gui_wm_on_tick, gui_wm_raise_window, gui_wm_top_window, gui_wm_update_hover};
 use super::{status, App, Window, E_OK, E_TOO_MANY_WINDOWS};
@@ -128,7 +127,7 @@ pub fn gui_main() -> ! {
     gui_planar_init();
     gui_splash();
     gui_pointer_init();
-    gui_wallpaper_set(0);
+    super::config::config_load();
     gui_wm_init();
     gui_fb_flush();
 

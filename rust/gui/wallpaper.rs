@@ -99,7 +99,9 @@ const BASE: Wallpaper = Wallpaper {
     layers: [NO_LAYER; LAYERS_MAX],
 };
 
-static WALLPAPERS: [Wallpaper; 9] = [
+pub const WALLPAPER_COUNT: i32 = 9;
+
+static WALLPAPERS: [Wallpaper; WALLPAPER_COUNT as usize] = [
     Wallpaper {
         name: c"Luna",
         stars: true,

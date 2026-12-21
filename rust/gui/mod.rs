@@ -10,6 +10,7 @@
 
 #![allow(dead_code)]
 
+pub mod config;
 mod fb;
 pub mod main;
 mod panel;
@@ -18,7 +19,7 @@ mod splash;
 pub mod status;
 mod surface;
 mod theme;
-mod wallpaper;
+pub mod wallpaper;
 mod widget;
 mod wm;
 
@@ -44,7 +45,7 @@ pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
 pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.2a";
+pub const VERSION: &CStr = c"R0.0.2b";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 

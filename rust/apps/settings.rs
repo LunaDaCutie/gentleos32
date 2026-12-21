@@ -59,6 +59,7 @@ fn update_logo_button(a: &mut State) {
 unsafe extern "C" fn on_logo_button_down(widget: *mut Widget, event: Event, pos: Point) {
     gui_logo_visible = !logo_visible() as i32;
     update_logo_button(STATE.get());
+    crate::gui::config::config_save();
 
     let state = if logo_visible() { c"shown" } else { c"hidden" };
     crate::status!(c"Desktop logo %s", state.as_ptr());
@@ -79,6 +80,9 @@ unsafe extern "C" fn on_write_button_down(widget: *mut Widget, event: Event, pos
     update_write_button(STATE.get());
 
     crate::status!(if *on { c"Files can be saved to the disks" } else { c"The disks are read only" });
+
+    // Keep the settings chosen before writing was turned on
+    crate::gui::config::config_save();
     gui_button_on_pointer_down(widget, event, pos);
 }
 

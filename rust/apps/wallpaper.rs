@@ -48,6 +48,7 @@ unsafe extern "C" fn get_label(_: *mut ListWidget, index: i32) -> *const c_char 
 unsafe extern "C" fn on_select(_: *mut ListWidget, index: i32) {
     if index != gui_wallpaper_index {
         gui_wallpaper_set(index);
+        crate::gui::config::config_save();
         gui_wm_redraw_all();
     }
 }

@@ -205,7 +205,7 @@ pub extern "C" fn rust_notepad_row_end(row: i32) -> i32 {
 
 // The window
 
-use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL};
+use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL, KEY_MOD_SHIFT};
 use crate::gui::*;
 use crate::kernel::event::Event;
 use crate::base::fat;
@@ -237,13 +237,6 @@ struct State {
     /// Where the file is: its drive, or -1 if not saved yet, and folder
     file_vol: i32,
     file_dir: u32,
-
-    /// Asking for a name to save as, in the info line
-    naming: bool,
-    new_name: Text<48>,
-    new_vol: usize,
-    new_dir: u32,
-    new_path: Text<72>,
 }
 
 static STATE: AppSlot<State> = AppSlot::new();
@@ -268,15 +261,6 @@ fn draw_info(a: &mut State) {
 
     a.win.rect(rect, t.widget_bg);
 
-    if a.naming {
-        let path = core::str::from_utf8(a.new_path.as_bytes()).unwrap_or("");
-        let name = core::str::from_utf8(a.new_name.as_bytes()).unwrap_or("");
-        let prompt = text!(80, "Save as: {}{}_", path, name);
-        a.win.text_at(PADDING, INFO_Y, font_8x8(), prompt.as_cstr(), t.widget_fg, t.widget_bg);
-        a.win.text_cr(rect, 0, font_8x8(), c"Enter: Save  Esc: Cancel", t.title_inact_fg, t.widget_bg);
-        a.win.render(rect);
-        return;
-    }
 
     a.win.text_at(PADDING, INFO_Y, font_8x8(), info.as_cstr(), t.widget_fg, t.widget_bg);
 
@@ -347,14 +331,19 @@ fn insert(ch: u8) {
 unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let a = STATE.get();
 
-    if a.naming {
-        naming_key(a, event);
-        return;
-    }
+    if event.key_mods() & KEY_MOD_CTRL != 0 {
+        match event.key_code() {
+            code::S if event.key_mods() & KEY_MOD_SHIFT != 0 => super::files::save_dialog(a.file_name.as_bytes()),
+            code::S => start_save(a),
+            code::O => {
+                gui_launch_app(super::files::app_files.get());
+            }
+            _ => {}
+        }
 
-    if event.key_code() == code::S && event.key_mods() & KEY_MOD_CTRL != 0 {
-        start_save(a);
-        return;
+        if matches!(event.key_code(), code::S | code::O) {
+            return;
+        }
     }
 
     match event.key_code() {
@@ -437,68 +426,34 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     draw_info(a);
 }
 
-/// Ctrl+S: save to the file the text came from, or ask for a name
+/// Ctrl+S: save to the file the text came from, or ask for a name in
+/// Files, which works as the Save dialog
 fn start_save(a: &mut State) {
     if a.file_vol >= 0 {
         let name = a.file_name;
         save(a, a.file_vol as usize, a.file_dir, name.as_bytes());
-        return;
-    }
-
-    if fat::count() == 0 {
+    } else if fat::count() == 0 {
         unsafe { crate::status!(c"Not saved: no FAT disk found") };
-        return;
+    } else {
+        unsafe { super::files::save_dialog(a.file_name.as_bytes()) };
     }
-
-    // The folder open in Files, or the root of the first drive
-    let (vol, dir, path) = super::files::current_folder().unwrap_or_else(|| {
-        let mut p = Text::<72>::new();
-        p.push(fat::volume(0).letter);
-        b":\\".iter().for_each(|&c| p.push(c));
-        (0, 0, p)
-    });
-
-    a.naming = true;
-    a.new_vol = vol;
-    a.new_dir = dir;
-    a.new_path = path;
-    a.new_name.clear();
-    draw_info(a);
 }
 
-/// Keys while asking for a name, the extension .txt is added if none
-fn naming_key(a: &mut State, event: Event) {
-    match event.key_code() {
-        code::ESC => a.naming = false,
-        code::BKSP => {
-            let mut t = Text::<48>::new();
-            let b = a.new_name.as_bytes();
-            b[..b.len().saturating_sub(1)].iter().for_each(|&c| t.push(c));
-            a.new_name = t;
-        }
-        code::ENTER => {
-            if a.new_name.as_bytes().is_empty() {
-                return;
-            }
+/// Called by the Save dialog: save in the folder picked, .txt is added
+/// to a name without an extension
+pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    let a = STATE.get();
+    let mut full = Text::<48>::new();
 
-            if !a.new_name.as_bytes().contains(&b'.') {
-                b".txt".iter().for_each(|&c| a.new_name.push(c));
-            }
+    name.iter().for_each(|&c| full.push(c));
 
-            a.naming = false;
-            let name = a.new_name;
-            save(a, a.new_vol, a.new_dir, name.as_bytes());
-        }
-        _ => {
-            let ch = key_char_for_code(event.key_code(), event.key_mods());
-
-            if (b' '..=b'~').contains(&ch) && a.new_name.as_bytes().len() < 40 {
-                a.new_name.push(ch);
-            }
-        }
+    if !name.contains(&b'.') {
+        b".txt".iter().for_each(|&c| full.push(c));
     }
 
-    draw_info(a);
+    save(a, vol, dir, full.as_bytes());
+
+    a.file_vol >= 0 && a.file_dir == dir && a.file_name.as_bytes() == full.as_bytes()
 }
 
 /// Open the text of a file in Notepad, in place of what was there. It is
@@ -531,7 +486,6 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
 
     EDITOR.get().cursor = 0;
     a.top = 0;
-    a.naming = false;
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
@@ -549,7 +503,7 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
     }
 
     if (*window).active != 0 {
-        crate::status!(c"Type to write  \xb3  Arrows, PgUp, PgDn to move  \xb3  Ctrl+S: Save");
+        crate::status!(c"Type to write  \xb3  Ctrl+O: Open  Ctrl+S: Save  Ctrl+Shift+S: Save as");
     }
 }
 
@@ -580,9 +534,6 @@ unsafe extern "C" fn init_app() -> i32 {
     a.file_name.clear();
     a.file_vol = -1;
     a.file_dir = 0;
-    a.naming = false;
-    a.new_name.clear();
-    a.new_path.clear();
 
     a.win.init(WIDTH, HEIGHT, c"Notepad");
     a.win.window.draw = Some(draw_window);

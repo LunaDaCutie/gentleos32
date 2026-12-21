@@ -2,6 +2,18 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.2b - 2026-12-21
+
+### Added
+
+- Files makes folders (N), renames (F2) and deletes (Del) files and empty
+  folders, when disk writing is on
+- Files is Notepad's Save dialog: Ctrl+S on new text, or Ctrl+Shift+S to
+  save under another name, opens it to pick a folder and type a name.
+  Clicking a file takes its name. Ctrl+O in Notepad opens Files
+- The wallpaper and the desktop logo are saved in GENTLEOS.INI on C:,
+  and used at the next boots
+
 ## R0.0.2a - 2026-12-21
 
 ### Added

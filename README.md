@@ -58,14 +58,17 @@ gets faster and busier the farther you get.
 ## Notepad
 
 A simple text editor. Ctrl+S saves the text as a .txt file on a FAT
-disk, after turning on Disks in Settings.
+disk, after turning on Disks in Settings. New text is named in Files,
+which works as the Save dialog.
 
 <img src="docs/notepad.png" width="400" alt="Notepad">
 
 ## Files
 
 Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks and
-CompactFlash cards, and opens text files in Notepad. To try it in QEMU,
+CompactFlash cards, and opens text files in Notepad. With disk writing
+on in Settings, N makes a folder, F2 renames and Del deletes. The
+wallpaper and desktop logo are kept in GENTLEOS.INI on C:. To try it in QEMU,
 make a disk image from a folder and add it as a hard disk:
 
 ```
@@ -96,17 +99,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.2% | 478.9 KB |
-| Python | 3.9% | 21.0 KB |
-| Assembly | 3.7% | 20.2 KB |
-| C | 2.3% | 12.3 KB |
-| Makefile | 0.9% | 5.0 KB |
-| HTML | 0.7% | 3.7 KB |
+| Rust | 88.0% | 535.1 KB |
+| Python | 4.9% | 29.9 KB |
+| Assembly | 3.3% | 20.2 KB |
+| C | 2.0% | 12.3 KB |
+| Makefile | 0.8% | 5.0 KB |
+| HTML | 0.6% | 3.7 KB |
 | Perl | 0.3% | 1.6 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 543 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 608 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

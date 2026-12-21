@@ -86,7 +86,12 @@ struct Volumes {
     // Where to look for free clusters next, and if FSInfo was updated
     free_hint: [u32; VOLUMES_MAX],
     fsinfo_done: [bool; VOLUMES_MAX],
+    // Where the long name entries of the last entry scanned are
+    lfn_slots: ([(u32, usize); LFN_MAX], usize),
 }
+
+/// The most long name entries a name of NAME_MAX chars needs
+const LFN_MAX: usize = NAME_MAX.div_ceil(13);
 
 /// Whether files may be written, see Settings
 pub static WRITE_ENABLED: AppState<bool> = AppState::new(false);
@@ -445,6 +450,14 @@ fn scan_dir(v: &Volume, cluster: u32, mut f: impl FnMut(u32, usize, &DirEntry) -
                     lfn_len = 0;
                     lfn_sum = e[13];
                     lfn_ok = seq > 0;
+                    VOLUMES.get().lfn_slots.1 = 0;
+                }
+
+                let slots = &mut VOLUMES.get().lfn_slots;
+
+                if slots.1 < LFN_MAX {
+                    slots.0[slots.1] = (lba, slot * 32);
+                    slots.1 += 1;
                 }
 
                 if seq == 0 || e[13] != lfn_sum {
@@ -471,6 +484,10 @@ fn scan_dir(v: &Volume, cluster: u32, mut f: impl FnMut(u32, usize, &DirEntry) -
 
             let use_lfn = lfn_ok && lfn_len > 0 && lfn_sum == short_name_sum(&e[..11]);
             lfn_ok = false;
+
+            if !use_lfn {
+                VOLUMES.get().lfn_slots.1 = 0;
+            }
 
             if e[11] & ATTR_VOLUME != 0 || e[0] == b'.' {
                 continue;
@@ -779,7 +796,7 @@ fn short_name(v: &Volume, dir: u32, name: &[u8]) -> Option<([u8; 11], bool)> {
 
 /// Find room for count entries in a row in a directory, return where each
 /// of them is. The directory grows by a cluster if needed.
-fn find_slots(vol: usize, v: &Volume, dir: u32, count: usize, out: &mut [(u32, usize); 6]) -> bool {
+fn find_slots(vol: usize, v: &Volume, dir: u32, count: usize, out: &mut [(u32, usize); LFN_MAX + 1]) -> bool {
     let mut run = 0;
 
     for_dir_sectors(v, dir, |lba, b| {
@@ -875,19 +892,7 @@ fn valid_name(name: &[u8]) -> bool {
 /// Write a whole file into a directory (cluster 0 is the root). An old file
 /// of the same name is replaced.
 pub fn write_file(vol: usize, dir: u32, name: &[u8], data: &[u8]) -> Result<(), &'static str> {
-    if !*WRITE_ENABLED.get() {
-        return Err("Disk writing is off, turn it on in Settings");
-    }
-
-    if vol >= count() {
-        return Err("No such drive");
-    }
-
-    if !valid_name(name) {
-        return Err("That name can't be used for a file");
-    }
-
-    let v = volume(vol);
+    let v = check_write(vol, name)?;
 
     // The old file, if there's one
     let mut old: Option<(u32, usize, DirEntry)> = None;
@@ -942,39 +947,209 @@ pub fn write_file(vol: usize, dir: u32, name: &[u8], data: &[u8]) -> Result<(), 
         return Ok(());
     }
 
-    let Some((short, long)) = short_name(&v, dir, name) else {
-        free_chain(&v, first);
-        return Err("Too many similar names");
-    };
-
-    let lfn_count = if long { name.len().div_ceil(13) } else { 0 };
-    let mut slots = [(0u32, 0usize); 6];
-
-    if !find_slots(vol, &v, dir, lfn_count + 1, &mut slots) {
-        free_chain(&v, first);
-        return Err("The folder is full");
-    }
-
-    for i in 0..lfn_count {
-        let seq = lfn_count - i;
-        let e = lfn_entry(name, &short, seq, i == 0);
-
-        if !write_slot(&v, slots[i].0, slots[i].1, &e) {
-            return Err("Could not write the folder");
-        }
-    }
-
     let mut e = [0u8; 32];
-    e[..11].copy_from_slice(&short);
     e[11] = 0x20; // Archive
     fill_entry(&mut e);
     e[14..16].copy_from_slice(&time.to_le_bytes());
     e[16..18].copy_from_slice(&date.to_le_bytes());
     e[18..20].copy_from_slice(&date.to_le_bytes());
 
+    add_entry(vol, &v, dir, name, e).inspect_err(|_| free_chain(&v, first))
+}
+
+/// Add an entry to a directory, with its long name if it needs one. The
+/// short name is put in e.
+fn add_entry(vol: usize, v: &Volume, dir: u32, name: &[u8], mut e: [u8; 32]) -> Result<(), &'static str> {
+    let (short, long) = short_name(v, dir, name).ok_or("Too many similar names")?;
+    let lfn_count = if long { name.len().div_ceil(13) } else { 0 };
+    let mut slots = [(0u32, 0usize); LFN_MAX + 1];
+
+    if !find_slots(vol, v, dir, lfn_count + 1, &mut slots) {
+        return Err("The folder is full");
+    }
+
+    for i in 0..lfn_count {
+        let seq = lfn_count - i;
+        let l = lfn_entry(name, &short, seq, i == 0);
+
+        if !write_slot(v, slots[i].0, slots[i].1, &l) {
+            return Err("Could not write the folder");
+        }
+    }
+
+    e[..11].copy_from_slice(&short);
     let (lba, at) = slots[lfn_count];
 
-    if !write_slot(&v, lba, at, &e) {
+    if !write_slot(v, lba, at, &e) {
+        return Err("Could not write the folder");
+    }
+
+    Ok(())
+}
+
+/// An entry of a directory found by name: where its short entry and long
+/// name entries are, and what it holds
+struct Found {
+    lba: u32,
+    at: usize,
+    lfn: ([(u32, usize); LFN_MAX], usize),
+    entry: DirEntry,
+}
+
+fn find(v: &Volume, dir: u32, name: &[u8]) -> Option<Found> {
+    let mut found = None;
+
+    scan_dir(v, dir, |lba, at, d| {
+        if eq_ignore_case(d.name(), name) {
+            found = Some(Found { lba, at, lfn: VOLUMES.get().lfn_slots, entry: *d });
+            return false;
+        }
+
+        true
+    });
+
+    found
+}
+
+/// Mark an entry and its long name as deleted, keeping its data
+fn remove_entry(v: &Volume, f: &Found) -> bool {
+    let mut gone = [0u8; 32];
+
+    for &(lba, at) in f.lfn.0[..f.lfn.1].iter().chain(core::iter::once(&(f.lba, f.at))) {
+        let mut b = [0u8; SECTOR];
+
+        if !ata::read(v.disk, lba, 1, &mut b) {
+            return false;
+        }
+
+        gone.copy_from_slice(&b[at..at + 32]);
+        gone[0] = 0xe5;
+
+        if !write_slot(v, lba, at, &gone) {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn check_write(vol: usize, name: &[u8]) -> Result<Volume, &'static str> {
+    if !*WRITE_ENABLED.get() {
+        return Err("Disk writing is off, turn it on in Settings");
+    }
+
+    if vol >= count() {
+        return Err("No such drive");
+    }
+
+    if !valid_name(name) {
+        return Err("That name can't be used");
+    }
+
+    Ok(volume(vol))
+}
+
+/// A file or folder in a directory, by name, ignoring case
+pub fn find_file(vol: usize, dir: u32, name: &[u8]) -> Option<DirEntry> {
+    if vol >= count() {
+        return None;
+    }
+
+    find(&volume(vol), dir, name).map(|f| f.entry)
+}
+
+/// Make a new, empty folder in a directory
+pub fn make_dir(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
+    let v = check_write(vol, name)?;
+
+    if find(&v, dir, name).is_some() {
+        return Err("That name is already used");
+    }
+
+    forget_free_count(vol, &v);
+
+    let c = alloc_cluster(vol, &v).ok_or("The disk is full")?;
+    let (date, time) = fat_now();
+
+    let dot = |name: &[u8; 11], cluster: u32| {
+        let mut e = [0u8; 32];
+        e[..11].copy_from_slice(name);
+        e[11] = ATTR_DIR;
+        e[14..16].copy_from_slice(&time.to_le_bytes());
+        e[16..18].copy_from_slice(&date.to_le_bytes());
+        e[18..20].copy_from_slice(&date.to_le_bytes());
+        e[20..22].copy_from_slice(&((cluster >> 16) as u16).to_le_bytes());
+        e[22..24].copy_from_slice(&time.to_le_bytes());
+        e[24..26].copy_from_slice(&date.to_le_bytes());
+        e[26..28].copy_from_slice(&(cluster as u16).to_le_bytes());
+        e
+    };
+
+    // The first sector has "." and "..", the others are empty. ".." is 0
+    // for the root, on FAT32 too.
+    let mut b = [0u8; SECTOR];
+    b[..32].copy_from_slice(&dot(b".          ", c));
+    b[32..64].copy_from_slice(&dot(b"..         ", dir));
+
+    let ok = ata::write(v.disk, cluster_lba(&v, c), 1, &b)
+        && (1..v.cluster_sectors).all(|s| ata::write(v.disk, cluster_lba(&v, c) + s, 1, &[0u8; SECTOR]));
+
+    if !ok {
+        free_chain(&v, c);
+        return Err("Could not write the disk");
+    }
+
+    add_entry(vol, &v, dir, name, dot(b"           ", c)).inspect_err(|_| free_chain(&v, c))
+}
+
+/// Delete a file, or an empty folder
+pub fn delete(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
+    let v = check_write(vol, name)?;
+    let f = find(&v, dir, name).ok_or("Not found")?;
+
+    if f.entry.is_dir() {
+        let mut one = [DirEntry::EMPTY; 1];
+
+        if read_dir(vol, f.entry.cluster, &mut one) > 0 {
+            return Err("The folder is not empty");
+        }
+    }
+
+    forget_free_count(vol, &v);
+
+    if !remove_entry(&v, &f) {
+        return Err("Could not write the folder");
+    }
+
+    free_chain(&v, f.entry.cluster);
+    Ok(())
+}
+
+/// Give a file or folder a new name, in the same directory
+pub fn rename(vol: usize, dir: u32, old: &[u8], new: &[u8]) -> Result<(), &'static str> {
+    let v = check_write(vol, new)?;
+    let f = find(&v, dir, old).ok_or("Not found")?;
+
+    if let Some(other) = find(&v, dir, new) {
+        if (other.lba, other.at) != (f.lba, f.at) {
+            return Err("That name is already used");
+        }
+    }
+
+    let mut b = [0u8; SECTOR];
+
+    if !ata::read(v.disk, f.lba, 1, &mut b) {
+        return Err("Could not read the folder");
+    }
+
+    let mut e = [0u8; 32];
+    e.copy_from_slice(&b[f.at..f.at + 32]);
+    e[12] = 0; // No lowercase flags, the long name has the case
+
+    // The new entry first, so nothing is lost if the folder is full
+    add_entry(vol, &v, dir, new, e)?;
+
+    if !remove_entry(&v, &f) {
         return Err("Could not write the folder");
     }
 

@@ -4,13 +4,16 @@
 // File: apps/files.rs - Files app, to browse the FAT disks
 //
 // It starts with the list of drives. Open a drive or a folder to go in,
-// Up or Backspace to go back. Text files open in Notepad, and Notepad
-// saves new files in the folder shown here.
+// Up or Backspace to go back. Text files open in Notepad. N makes a
+// folder, F2 renames and Del deletes, when disk writing is on.
+//
+// It's also Notepad's Save dialog: then a name is typed in the line at
+// the bottom, and Enter saves in the folder shown.
 
 use super::notepad;
 use crate::base::fat::{self, DirEntry};
 use crate::base::heap::{heap_alloc, heap_free};
-use crate::base::key::code;
+use crate::base::key::{code, key_char_for_code};
 use crate::gui::*;
 use crate::kernel::event::Event;
 use crate::kernel::timer::krn_timer_get_msecs;
@@ -41,7 +44,11 @@ const PAGE_BUTTON_PREV_X: i32 = CONTENT_X + (CONTENT_WIDTH - 2 * PAGE_BUTTON_SIZ
 const PAGE_BUTTON_NEXT_X: i32 = PAGE_BUTTON_PREV_X + PAGE_BUTTON_SIZE + PAGE_BUTTON_GAP;
 
 const WIDTH: i32 = CONTENT_X + CONTENT_WIDTH + PADDING;
-const HEIGHT: i32 = PAGE_BUTTON_Y + PAGE_BUTTON_SIZE + PADDING;
+// The line at the bottom, for hints and for typing names
+const INPUT_Y: i32 = PAGE_BUTTON_Y + PAGE_BUTTON_SIZE + PADDING;
+const INPUT_HEIGHT: i32 = 8;
+
+const HEIGHT: i32 = INPUT_Y + INPUT_HEIGHT + PADDING;
 
 const ENTRIES_MAX: usize = 256;
 const DEPTH_MAX: usize = 8;
@@ -68,11 +75,27 @@ struct State {
     count: usize,
 
     last_click: (i32, u32),
+    mode: Mode,
+    /// The name typed, and the one of the entry being renamed or deleted
+    input: Text<48>,
+    target: Text<72>,
     label: Text<72>,
     right_label: Text<16>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Browse,
+    NewFolder,
+    Rename,
+    Delete,
+    /// Notepad's Save dialog
+    Save,
+}
+
 static STATE: AppSlot<State> = AppSlot::new();
+
+const INPUT_MAX: usize = 40;
 
 use crate::data::icon_files;
 
@@ -184,6 +207,155 @@ fn draw_path(a: &mut State) {
     a.win.render(rect);
 }
 
+fn draw_input(a: &mut State) {
+    let t = theme();
+    let rect = Rect::new(CONTENT_X, INPUT_Y, CONTENT_WIDTH, INPUT_HEIGHT);
+    let name = core::str::from_utf8(a.input.as_bytes()).unwrap_or("");
+    let target = core::str::from_utf8(a.target.as_bytes()).unwrap_or("");
+
+    let line = match a.mode {
+        Mode::Browse => text!(80, "N: New folder  F2: Rename  Del: Delete"),
+        Mode::NewFolder => text!(80, "New folder: {}_", name),
+        Mode::Rename => text!(80, "Rename to: {}_", name),
+        Mode::Delete => text!(80, "Delete {}? Y: Yes  N: No", target),
+        Mode::Save => text!(80, "Save as: {}_", name),
+    };
+
+    let fg = if a.mode == Mode::Browse { t.title_inact_fg } else { t.widget_fg };
+
+    a.win.rect(rect, t.widget_bg);
+    a.win.text_at(CONTENT_X, INPUT_Y, font_8x8(), line.as_cstr(), fg, t.widget_bg);
+    a.win.render(rect);
+}
+
+fn set_mode(a: &mut State, mode: Mode) {
+    a.mode = mode;
+    draw_input(a);
+    update_status(a);
+}
+
+fn report(result: Result<(), &'static str>, done: &str) {
+    let msg = match result {
+        Ok(()) => text!(80, "{}", done),
+        Err(why) => text!(80, "{}", why),
+    };
+
+    unsafe { crate::status!(c"%s", msg.ptr()) };
+}
+
+/// The folder shown, or None in the list of drives
+fn here(a: &State) -> Option<(usize, u32)> {
+    if a.vol < 0 {
+        None
+    } else {
+        Some((a.vol as usize, if a.depth == 0 { 0 } else { a.dirs[a.depth - 1] }))
+    }
+}
+
+fn selected(a: &State) -> Option<DirEntry> {
+    let i = a.list.cur_index;
+
+    if a.vol < 0 || i < 0 || i as usize >= a.count {
+        None
+    } else {
+        Some(a.entries[i as usize])
+    }
+}
+
+/// Enter in one of the modes that type a name
+fn finish(a: &mut State) {
+    let Some((vol, dir)) = here(a) else {
+        unsafe { crate::status!(c"Open a drive first") };
+        return;
+    };
+
+    let name = a.input;
+    let name = name.as_bytes();
+
+    if name.is_empty() && a.mode != Mode::Delete {
+        return;
+    }
+
+    match a.mode {
+        Mode::NewFolder => report(fat::make_dir(vol, dir, name), "Folder made"),
+        Mode::Rename => report(fat::rename(vol, dir, a.target.as_bytes(), name), "Renamed"),
+        Mode::Delete => report(fat::delete(vol, dir, a.target.as_bytes()), "Deleted"),
+        Mode::Save => {
+            if !notepad::save_as(vol, dir, name) {
+                return;
+            }
+
+            set_mode(a, Mode::Browse);
+            unsafe { refresh() };
+            unsafe { gui_launch_app(notepad::app_notepad.get()) };
+            return;
+        }
+        Mode::Browse => {}
+    }
+
+    a.mode = Mode::Browse;
+    unsafe { refresh() };
+    draw_input(a);
+}
+
+/// Open Files as the Save dialog of Notepad, with a name to start from
+pub unsafe fn save_dialog(name: &[u8]) {
+    gui_launch_app(app_files.get());
+
+    if !STATE.is_open() {
+        return;
+    }
+
+    let a = STATE.get();
+    a.input.clear();
+    name.iter().take(INPUT_MAX).for_each(|&c| a.input.push(c));
+    set_mode(a, Mode::Save);
+
+    if a.vol < 0 && fat::count() > 0 {
+        a.vol = 0;
+        a.depth = 0;
+        load(a);
+    }
+}
+
+/// Keys while typing a name, or answering Delete
+fn input_key(a: &mut State, event: Event) -> bool {
+    let key = event.key_code();
+
+    if a.mode == Mode::Delete {
+        match key {
+            code::Y => finish(a),
+            code::N | code::ESC => set_mode(a, Mode::Browse),
+            _ => {}
+        }
+
+        return true;
+    }
+
+    match key {
+        code::ESC => set_mode(a, Mode::Browse),
+        code::ENTER if !a.input.as_bytes().is_empty() => finish(a),
+        code::BKSP if !a.input.as_bytes().is_empty() => {
+            let mut t = Text::<48>::new();
+            let b = a.input.as_bytes();
+            b[..b.len() - 1].iter().for_each(|&c| t.push(c));
+            a.input = t;
+            draw_input(a);
+        }
+        code::UP | code::DOWN | code::PGUP | code::PGDN | code::ENTER | code::BKSP => return false,
+        _ => {
+            let ch = key_char_for_code(key, event.key_mods());
+
+            if (b' '..=b'~').contains(&ch) && a.input.as_bytes().len() < INPUT_MAX {
+                a.input.push(ch);
+                draw_input(a);
+            }
+        }
+    }
+
+    true
+}
+
 fn update_status(a: &State) {
     if a.win.window.active == 0 {
         return;
@@ -192,6 +364,10 @@ fn update_status(a: &State) {
     unsafe {
         if a.vol < 0 && fat::count() == 0 {
             crate::status!(c"No FAT disks found");
+        } else if a.mode == Mode::Save {
+            crate::status!(c"Type a name, Enter: Save here  \xb3  Esc: Cancel");
+        } else if a.mode != Mode::Browse {
+            crate::status!(c"Enter: OK  \xb3  Esc: Cancel");
         } else {
             crate::status!(c"Enter or double click: Open  \xb3  Backspace: Up");
         }
@@ -291,6 +467,14 @@ unsafe extern "C" fn on_list_select(list: *mut ListWidget, index: i32) {
 
     a.last_click = (index, now);
 
+    if a.mode == Mode::Save {
+        if let Some(e) = selected(a).filter(|e| !e.is_dir()) {
+            a.input.clear();
+            e.name().iter().take(INPUT_MAX).for_each(|&c| a.input.push(c));
+            draw_input(a);
+        }
+    }
+
     if last == index && now.wrapping_sub(at) < DOUBLE_CLICK_MSECS {
         a.last_click = (-1, 0);
         open(a, (*list).cur_index);
@@ -363,6 +547,10 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let index = a.list.cur_index;
     let count = item_count(a) as i32;
 
+    if a.mode != Mode::Browse && input_key(a, event) {
+        return;
+    }
+
     let select = |a: &mut State, i: i32| {
         if count > 0 {
             let i = i.clamp(0, count - 1);
@@ -380,6 +568,25 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
         code::END => select(a, count - 1),
         code::ENTER => open(a, index),
         code::BKSP => go_up(a),
+        _ if a.mode != Mode::Browse => {}
+        code::N if a.vol >= 0 => {
+            a.input.clear();
+            set_mode(a, Mode::NewFolder);
+        }
+        code::F2 | code::DEL => {
+            let Some(e) = selected(a) else { return };
+
+            a.target.clear();
+            e.name().iter().for_each(|&c| a.target.push(c));
+            a.input.clear();
+
+            if event.key_code() == code::F2 {
+                e.name().iter().take(INPUT_MAX).for_each(|&c| a.input.push(c));
+                set_mode(a, Mode::Rename);
+            } else {
+                set_mode(a, Mode::Delete);
+            }
+        }
         _ => {}
     }
 }
@@ -396,6 +603,7 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
     gui_window_draw_frame(window, theme().widget_bg);
     gui_window_draw_widgets(window);
     draw_path(a);
+    draw_input(a);
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
@@ -411,6 +619,9 @@ unsafe extern "C" fn init_app() -> i32 {
     a.depth = 0;
     a.count = 0;
     a.last_click = (-1, 0);
+    a.mode = Mode::Browse;
+    a.input.clear();
+    a.target.clear();
     a.label.clear();
     a.right_label.clear();
 
