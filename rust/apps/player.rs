@@ -2,8 +2,13 @@
 // Distributed under the terms of GPL-2 License
 //
 // File: apps/player.rs - Music player app (was apps/player.c)
+//
+// Plays the songs on the PC speaker, and a .wav file opened from Files
+// on the Sound Blaster 16, at the end of the list.
 
 use crate::base::file::{file_count, file_get, FileSt, NoteSt, FILE_TYPE_SONG};
+use crate::base::heap::{heap_alloc, heap_free};
+use crate::kernel::sb16;
 use crate::base::song::song_get_total_ticks;
 use crate::base::string::strncmp;
 use crate::gui::*;
@@ -12,7 +17,7 @@ use crate::kernel::speaker::{self, *};
 use crate::os::{rand_below, AppState};
 use crate::text;
 use core::ffi::{c_char, CStr};
-use core::ptr::null;
+use core::ptr::{null, null_mut};
 
 const PADDING: i32 = 8;
 
@@ -50,7 +55,7 @@ const PAGE_BUTTON_NEXT_X: i32 = PAGE_BUTTON_PREV_X + PAGE_BUTTON_SIZE + PAGE_BUT
 const WIDTH: i32 = CONTENT_X + CONTENT_WIDTH + PADDING;
 const HEIGHT: i32 = PAGE_BUTTON_Y + PAGE_BUTTON_SIZE + PADDING;
 
-const SONG_MAX_COUNT: usize = 32;
+const SONG_MAX_COUNT: usize = 33;
 const REFRESH_TICKS: u32 = TICK_FREQUENCY * 25 / 100; // 0.25s
 
 // The buttons, in order
@@ -80,6 +85,21 @@ struct State {
     last_total_secs: u32,
     refresh_ticks: u32,
     right_label: Text<8>,
+
+    /// The .wav file: its entry in the list, and its sound
+    wav_file: FileSt,
+    wav: Wav,
+}
+
+#[derive(Clone, Copy)]
+struct Wav {
+    /// The whole file, on the heap
+    buf: *mut u8,
+    start: usize,
+    len: usize,
+    rate: u32,
+    channels: usize,
+    bits: usize,
 }
 
 static STATE: AppSlot<State> = AppSlot::new();
@@ -111,10 +131,42 @@ fn song_notes(a: &State, index: i32) -> *const NoteSt {
     unsafe { (*a.songs[index as usize]).addr as *const NoteSt }
 }
 
+/// The state of the speaker, or of the Sound Blaster when it plays for
+/// this app
 fn speaker_state() -> SpeakerState {
+    let (state, sb_owner, ticks) = sb16::state();
     let mut st = speaker::IDLE;
+
+    if sb_owner == owner() {
+        st.state = state;
+        st.song_owner = sb_owner;
+        st.song_elapsed_ticks = ticks;
+        return st;
+    }
+
     unsafe { krn_speaker_get_state(&mut st) };
     st
+}
+
+fn is_wav(a: &mut State, index: i32) -> bool {
+    index >= 0 && index < a.song_count && a.songs[index as usize] == &raw mut a.wav_file
+}
+
+/// Play a song on the speaker, or the .wav on the Sound Blaster
+fn play_index(a: &mut State, index: i32) {
+    if is_wav(a, index) {
+        krn_speaker_stop(owner());
+        let w = a.wav;
+        sb16::play(owner(), unsafe { w.buf.add(w.start) }, w.len, w.rate, w.channels, w.bits);
+    } else {
+        sb16::stop(owner());
+        krn_speaker_play_song(song_notes(a, index), owner());
+    }
+}
+
+fn stop_all() {
+    sb16::stop(owner());
+    krn_speaker_stop(owner());
 }
 
 /// Stopped, playing or paused, as far as this app is concerned
@@ -220,9 +272,9 @@ fn set_song(a: &mut State, index: i32, force_play: bool) {
     select_song(a, index);
 
     match play_state(&speaker_state()) {
-        speaker::PLAYING => krn_speaker_play_song(song_notes(a, index), owner()),
-        _ if force_play => krn_speaker_play_song(song_notes(a, index), owner()),
-        speaker::PAUSED => krn_speaker_stop(owner()),
+        speaker::PLAYING => play_index(a, index),
+        _ if force_play => play_index(a, index),
+        speaker::PAUSED => stop_all(),
         _ => {}
     }
 
@@ -230,7 +282,7 @@ fn set_song(a: &mut State, index: i32, force_play: bool) {
 }
 
 fn stop_song(a: &mut State) {
-    krn_speaker_stop(owner());
+    stop_all();
     sync_playback(a, None, true);
 }
 
@@ -246,10 +298,16 @@ fn seek_song(a: &mut State, ticks: u32) {
             return;
         }
 
-        krn_speaker_play_song(song_notes(a, index), owner());
+        play_index(a, index);
     }
 
-    krn_speaker_seek(owner(), ticks.min(a.total_ticks - 1));
+    let ticks = ticks.min(a.total_ticks - 1);
+
+    if is_wav(a, index) {
+        sb16::seek(owner(), (ticks as u64 * a.wav.rate as u64 / TICK_FREQUENCY as u64) as usize);
+    } else {
+        krn_speaker_seek(owner(), ticks);
+    }
     sync_playback(a, None, true);
 }
 
@@ -295,12 +353,14 @@ unsafe extern "C" fn on_button_down(widget: *mut Widget, event: Event, pos: Poin
         PLAY => match play_state(&speaker_state()) {
             speaker::PLAYING => {}
             speaker::PAUSED => {
+                sb16::resume(owner());
                 krn_speaker_resume(owner());
                 sync_playback(a, None, true);
             }
             _ => set_song(a, cur, true),
         },
         PAUSE => {
+            sb16::pause(owner());
             krn_speaker_pause(owner());
             sync_playback(a, None, true);
         }
@@ -384,7 +444,15 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
-    krn_speaker_stop(owner());
+    stop_all();
+
+    let a = STATE.get();
+
+    if !a.wav.buf.is_null() {
+        heap_free(a.wav.buf);
+        a.wav.buf = null_mut();
+    }
+
     STATE.close(window, &app_player);
 }
 
@@ -424,6 +492,7 @@ unsafe extern "C" fn init_app() -> i32 {
         return E_NOT_ENOUGH_MEMORY;
     };
 
+    a.wav = Wav { buf: null_mut(), start: 0, len: 0, rate: 0, channels: 1, bits: 8 };
     init_songs(a);
 
     a.win.init(WIDTH, HEIGHT, c"Player");
@@ -487,4 +556,108 @@ unsafe extern "C" fn init_app() -> i32 {
     app_player.get().main_window = a.win.win();
 
     E_OK
+}
+
+fn le16(d: &[u8], at: usize) -> usize {
+    d[at] as usize | (d[at + 1] as usize) << 8
+}
+
+fn le32(d: &[u8], at: usize) -> usize {
+    le16(d, at) | le16(d, at + 2) << 16
+}
+
+/// The sound of a .wav file: where it starts, its length, rate, channels
+/// and bits. Only PCM, which is what nearly all of them are.
+fn parse_wav(d: &[u8]) -> Result<(usize, usize, u32, usize, usize), &'static CStr> {
+    if d.len() < 12 || &d[0..4] != b"RIFF" || &d[8..12] != b"WAVE" {
+        return Err(c"%s is not a .wav file");
+    }
+
+    let mut at = 12;
+    let mut fmt = None;
+
+    while at + 8 <= d.len() {
+        let size = le32(d, at + 4);
+        let body = at + 8;
+
+        if &d[at..at + 4] == b"fmt " && size >= 16 && body + 16 <= d.len() {
+            fmt = Some((le16(d, body), le16(d, body + 2), le32(d, body + 4), le16(d, body + 14)));
+        } else if &d[at..at + 4] == b"data" {
+            let Some((format, channels, rate, bits)) = fmt else {
+                break;
+            };
+
+            if format != 1 || !(1..=2).contains(&channels) || (bits != 8 && bits != 16) || !(4000..=48000).contains(&rate) {
+                return Err(c"%s: only 8 or 16-bit PCM sound is played");
+            }
+
+            return Ok((body, size.min(d.len() - body), rate as u32, channels, bits));
+        }
+
+        at = body + size + (size & 1);
+    }
+
+    Err(c"%s is not a .wav file")
+}
+
+/// Open a .wav file from Files, and play it on the Sound Blaster
+pub unsafe fn open_wav(name: &[u8], data: &[u8]) {
+    let cname = text!(32, "{}", core::str::from_utf8(&name[..name.len().min(31)]).unwrap_or("Sound"));
+
+    if !sb16::present() {
+        crate::status!(c"No Sound Blaster 16 found to play %s", cname.ptr());
+        return;
+    }
+
+    let (start, len, rate, channels, bits) = match parse_wav(data) {
+        Ok(w) => w,
+        Err(why) => {
+            crate::status!(why, cname.ptr());
+            return;
+        }
+    };
+
+    let buf = heap_alloc(data.len().max(1), c"Sound".as_ptr() as *const u8, 0);
+
+    if buf.is_null() {
+        crate::status!(c"Not enough memory to play %s", cname.ptr());
+        return;
+    }
+
+    core::ptr::copy_nonoverlapping(data.as_ptr(), buf, data.len());
+    gui_launch_app(app_player.get());
+
+    if !STATE.is_open() {
+        heap_free(buf);
+        return;
+    }
+
+    let a = STATE.get();
+    stop_all();
+
+    if !a.wav.buf.is_null() {
+        heap_free(a.wav.buf);
+    }
+
+    a.wav = Wav { buf, start, len, rate, channels, bits };
+
+    let n = name.len().min(a.wav_file.name.len() - 1);
+    a.wav_file.name = [0; 31];
+    a.wav_file.name[..n].copy_from_slice(&name[..n]);
+
+    // At the end of the list, once
+    let index = match (0..a.song_count).find(|&i| is_wav(a, i)) {
+        Some(i) => i,
+        None => {
+            let i = a.song_count;
+            a.songs[i as usize] = &raw mut a.wav_file;
+            a.song_count += 1;
+            gui_list_widget_set_item_count(&mut a.play_list, a.song_count);
+            i
+        }
+    };
+
+    let frames = len / (channels * bits / 8);
+    a.song_ticks[index as usize] = (frames as u64 * TICK_FREQUENCY as u64 / rate as u64) as u32;
+    set_song(a, index, true);
 }

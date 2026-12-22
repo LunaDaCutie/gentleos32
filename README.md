@@ -136,6 +136,19 @@ Devices can be plugged in and taken out while GentleOS runs: the status
 bar says what happened, and Files shows new drives. Close the files of a
 drive before taking it out, since saving is done at once.
 
+## Sound
+
+Player plays the built-in songs on the PC speaker, and `.wav` files on
+a Sound Blaster 16: open one in Files and it plays at the end of
+Player's list. 8 or 16-bit PCM sound, mono or stereo, at 4000 to 48000
+Hz, which is what nearly all `.wav` files are. Only the Sound Blaster 16
+and cards compatible with it are supported, not the older Sound
+Blasters.
+
+In QEMU, add the card with `-device sb16` (and an `-audiodev` to hear
+it).
+
+
 ## GentleWorks
 
 The office suite: Write, Sheet and Slides. They save through the Save
@@ -192,17 +205,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.1% | 701.0 KB |
-| Python | 4.7% | 36.6 KB |
-| Assembly | 2.6% | 20.6 KB |
-| C | 2.3% | 17.9 KB |
+| Rust | 89.5% | 730.6 KB |
+| Python | 4.5% | 36.6 KB |
+| Assembly | 2.5% | 20.6 KB |
+| C | 2.2% | 17.9 KB |
 | Makefile | 0.6% | 4.8 KB |
-| HTML | 0.5% | 3.7 KB |
+| HTML | 0.4% | 3.7 KB |
 | Perl | 0.2% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 787 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 816 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

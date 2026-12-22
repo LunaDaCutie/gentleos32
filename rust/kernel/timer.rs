@@ -11,7 +11,7 @@ use crate::os::AppState;
 
 const PIT_CR0: u16 = 0x40;
 const PIT_CWR: u16 = 0x43;
-const TICK_FREQUENCY: u32 = 100;
+pub const TICK_FREQUENCY: u32 = 100;
 
 /// Set by the GUI while it waits for events, to measure CPU usage
 #[no_mangle]
@@ -63,6 +63,7 @@ extern "C" fn handle_intr(_: *mut IsrStack) {
     }
 
     super::speaker::krn_speaker_on_tick();
+    super::sb16::krn_sb16_on_tick();
     super::floppy::krn_floppy_on_tick();
     super::usb::krn_usb_on_tick();
 

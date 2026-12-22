@@ -2,6 +2,15 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.9a - 2026-12-22
+
+### Added
+
+- Sound Blaster 16 driver: 8 or 16-bit sound, mono or stereo, through
+  DMA
+- Player plays `.wav` files opened in Files, at the end of its list, with
+  pause, stop and seeking like the songs
+
 ## R0.0.8a - 2026-12-22
 
 ### Added

@@ -2,28 +2,28 @@
 <style>text { font: 13px sans-serif; fill: #57606a; }</style>
 <clipPath id="round"><rect y="8" width="640" height="10" rx="5"/></clipPath>
 <g clip-path="url(#round)">
-<rect x="0.00" y="8" width="570.27" height="10" fill="#dea584"/>
-<rect x="570.27" y="8" width="29.81" height="10" fill="#3572a5"/>
-<rect x="600.08" y="8" width="16.72" height="10" fill="#6e4c13"/>
-<rect x="616.80" y="8" width="14.58" height="10" fill="#555555"/>
-<rect x="631.38" y="8" width="3.89" height="10" fill="#427819"/>
-<rect x="635.28" y="8" width="2.98" height="10" fill="#e34c26"/>
-<rect x="638.26" y="8" width="1.48" height="10" fill="#0298c3"/>
-<rect x="639.74" y="8" width="0.15" height="10" fill="#89e051"/>
+<rect x="0.00" y="8" width="572.80" height="10" fill="#dea584"/>
+<rect x="572.80" y="8" width="28.73" height="10" fill="#3572a5"/>
+<rect x="601.53" y="8" width="16.12" height="10" fill="#6e4c13"/>
+<rect x="617.64" y="8" width="14.05" height="10" fill="#555555"/>
+<rect x="631.69" y="8" width="3.75" height="10" fill="#427819"/>
+<rect x="635.45" y="8" width="2.87" height="10" fill="#e34c26"/>
+<rect x="638.32" y="8" width="1.43" height="10" fill="#0298c3"/>
+<rect x="639.75" y="8" width="0.14" height="10" fill="#89e051"/>
 <rect x="639.89" y="8" width="0.11" height="10" fill="#384d54"/>
 </g>
 <circle cx="6" cy="36" r="5" fill="#dea584"/>
-<text x="16" y="40">Rust <tspan fill="#8b949e">89.1%</tspan></text>
+<text x="16" y="40">Rust <tspan fill="#8b949e">89.5%</tspan></text>
 <circle cx="166" cy="36" r="5" fill="#3572a5"/>
-<text x="176" y="40">Python <tspan fill="#8b949e">4.7%</tspan></text>
+<text x="176" y="40">Python <tspan fill="#8b949e">4.5%</tspan></text>
 <circle cx="326" cy="36" r="5" fill="#6e4c13"/>
-<text x="336" y="40">Assembly <tspan fill="#8b949e">2.6%</tspan></text>
+<text x="336" y="40">Assembly <tspan fill="#8b949e">2.5%</tspan></text>
 <circle cx="486" cy="36" r="5" fill="#555555"/>
-<text x="496" y="40">C <tspan fill="#8b949e">2.3%</tspan></text>
+<text x="496" y="40">C <tspan fill="#8b949e">2.2%</tspan></text>
 <circle cx="6" cy="58" r="5" fill="#427819"/>
 <text x="16" y="62">Makefile <tspan fill="#8b949e">0.6%</tspan></text>
 <circle cx="166" cy="58" r="5" fill="#e34c26"/>
-<text x="176" y="62">HTML <tspan fill="#8b949e">0.5%</tspan></text>
+<text x="176" y="62">HTML <tspan fill="#8b949e">0.4%</tspan></text>
 <circle cx="326" cy="58" r="5" fill="#0298c3"/>
 <text x="336" y="62">Perl <tspan fill="#8b949e">0.2%</tspan></text>
 <circle cx="486" cy="58" r="5" fill="#89e051"/>

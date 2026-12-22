@@ -23,6 +23,7 @@ pub mod pci;
 pub mod pic;
 pub mod ps2;
 pub mod rtc;
+pub mod sb16;
 pub mod speaker;
 pub mod system;
 pub mod timer;
