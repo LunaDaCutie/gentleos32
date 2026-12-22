@@ -30,6 +30,16 @@ pub fn outw(value: u16, port: u16) {
     unsafe { asm!("out dx, ax", in("dx") port, in("ax") value, options(nostack, preserves_flags)) };
 }
 
+pub fn inl(port: u16) -> u32 {
+    let value: u32;
+    unsafe { asm!("in eax, dx", out("eax") value, in("dx") port, options(nostack, preserves_flags)) };
+    value
+}
+
+pub fn outl(value: u32, port: u16) {
+    unsafe { asm!("out dx, eax", in("dx") port, in("eax") value, options(nostack, preserves_flags)) };
+}
+
 pub fn get_eflags() -> u32 {
     let flags: u32;
     unsafe { asm!("pushfd", "pop {}", out(reg) flags, options(preserves_flags)) };

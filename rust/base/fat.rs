@@ -13,7 +13,7 @@
 // disks of a real machine safe from bugs.
 
 use crate::base::time::{time_get, Time};
-use crate::kernel::{ata, floppy};
+use crate::kernel::{ata, floppy, usb};
 use crate::krn_print;
 use crate::os::AppState;
 
@@ -217,10 +217,14 @@ fn is_fat_partition(kind: u8) -> bool {
 
 /// The disk number of the floppy drive A:, the others are ATA disks
 pub const FLOPPY: usize = 0x80;
+/// The disk number of the first USB drive
+pub const USB: usize = 0x40;
 
 fn disk_read(disk: usize, lba: u32, count: usize, buf: &mut [u8]) -> bool {
     if disk == FLOPPY {
         floppy::read(lba, count, buf)
+    } else if disk >= USB {
+        usb::storage::read(disk - USB, lba, count, buf)
     } else {
         ata::read(disk, lba, count, buf)
     }
@@ -229,6 +233,8 @@ fn disk_read(disk: usize, lba: u32, count: usize, buf: &mut [u8]) -> bool {
 fn disk_write(disk: usize, lba: u32, count: usize, buf: &[u8]) -> bool {
     if disk == FLOPPY {
         floppy::write(lba, count, buf)
+    } else if disk >= USB {
+        usb::storage::write(disk - USB, lba, count, buf)
     } else {
         ata::write(disk, lba, count, buf)
     }
@@ -1192,6 +1198,10 @@ pub fn fat_init() {
 
     for disk in 0..ata::count() {
         scan_disk(disk);
+    }
+
+    for disk in 0..usb::storage::count() {
+        scan_disk(USB + disk);
     }
 
     let vols = VOLUMES.get();

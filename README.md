@@ -105,6 +105,19 @@ tools/mkfatimg.py --fat 16 --size 32 --mbr disk.img some/folder
 qemu-system-i386 -fda gentleos32-disk.img -hda disk.img -boot a
 ```
 
+## USB
+
+USB 1.1 (UHCI and OHCI) and USB 2.0 (EHCI) controllers, kept basic:
+
+- **Keyboards and mice** work like PS/2 ones, also when the BIOS has no
+  USB legacy support
+- **Flash drives** formatted FAT12, FAT16 or FAT32 are drives in Files,
+  after the hard disks, with 512-byte sectors
+- **Hubs** work too, except USB 1.1 devices on USB 2.0 hubs, which would
+  need split transactions
+
+Devices are found at boot, so plug them in before starting GentleOS.
+
 ## GentleWorks
 
 The office suite: Write, Sheet and Slides. They save through the Save
@@ -161,9 +174,9 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.7% | 611.4 KB |
-| Python | 4.8% | 33.0 KB |
-| Assembly | 3.0% | 20.6 KB |
+| Rust | 88.5% | 627.8 KB |
+| Python | 5.2% | 36.6 KB |
+| Assembly | 2.9% | 20.6 KB |
 | C | 2.0% | 14.0 KB |
 | Makefile | 0.7% | 4.8 KB |
 | HTML | 0.5% | 3.7 KB |
@@ -171,7 +184,7 @@ rustup target add i586-unknown-linux-gnu
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 690 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 710 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

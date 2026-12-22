@@ -2,6 +2,20 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.6a - 2026-12-22
+
+### Added
+
+- USB drivers: UHCI and OHCI for USB 1.1, and EHCI for USB 2.0, which
+  hands the USB 1.1 devices to the controllers next to it
+- USB keyboards and mice, in the boot protocol, working like PS/2 ones
+  with held keys repeating. The BIOS lets go of the controllers first
+- USB flash drives with FAT file systems, as drives after the hard
+  disks. The USB key GentleOS was booted from is one of them
+- USB hubs, for USB 1.1 devices on USB 1.1 hubs and USB 2.0 devices on
+  USB 2.0 hubs
+- A PCI bus scan, to find the controllers
+
 ## R0.0.5a - 2026-12-22
 
 ### Added

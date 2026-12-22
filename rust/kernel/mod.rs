@@ -19,6 +19,7 @@ pub mod main;
 pub mod mboot;
 pub mod mem;
 pub mod mouse;
+pub mod pci;
 pub mod pic;
 pub mod ps2;
 pub mod rtc;
@@ -26,6 +27,7 @@ pub mod speaker;
 pub mod system;
 pub mod timer;
 pub mod uart;
+pub mod usb;
 pub mod vga;
 pub mod vmware;
 

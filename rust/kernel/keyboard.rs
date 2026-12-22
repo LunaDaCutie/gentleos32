@@ -151,6 +151,11 @@ fn handle_scancode(scancode: u8) {
     krn_event_ipush(Event::key(if down { EVENT_KEY_DOWN } else { EVENT_KEY_UP }, code, mods));
 }
 
+/// For USB keyboards, which turn their keys into the same scancodes
+pub fn krn_keyboard_handle_scancode(scancode: u8) {
+    handle_scancode(scancode);
+}
+
 extern "C" fn handle_intr(_: *mut IsrStack) {
     let scan = (super::ps2::krn_ps2_read_data_with_timeout(0) >> 8) as u8;
 

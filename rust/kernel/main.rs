@@ -31,6 +31,7 @@ pub extern "C" fn krn_main() -> ! {
 
     super::floppy::krn_floppy_init();
     super::ata::krn_ata_init();
+    super::usb::krn_usb_init();
     crate::base::fat::fat_init();
 
     unsafe { crate::base::file::file_init_all() };
