@@ -32,7 +32,7 @@ Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpap
 A GentleOS/32 Rust Edition logo sits in the top left corner of the desktop, and adapts
 its colors to the wallpaper. Turn it on or off in **Apps > Settings**.
 
-<img src="docs/settings.png" width="400" alt="Settings app with the desktop logo on">
+<img src="docs/settings.png" width="400" alt="Settings app with the desktop logo and disk writing on">
 
 ## Demos
 
@@ -68,7 +68,10 @@ which works as the Save dialog.
 Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks and
 CompactFlash cards, and opens text files in Notepad. With disk writing
 on in Settings, N makes a folder, F2 renames and Del deletes. The
-wallpaper and desktop logo are kept in GENTLEOS.INI on C:. To try it in QEMU,
+wallpaper and desktop logo are kept in GENTLEOS.INI on C:.
+
+<img src="docs/files.png" width="400" alt="Files app showing a folder on drive C:">
+<img src="docs/save-dialog.png" width="400" alt="Notepad saving a file through the Save dialog in Files"> To try it in QEMU,
 make a disk image from a folder and add it as a hard disk:
 
 ```
