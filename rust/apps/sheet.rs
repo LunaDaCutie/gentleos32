@@ -697,11 +697,22 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let mods = event.key_mods();
     let key = event.key_code();
 
+    // F12: Save as, like on Windows (Ctrl+Shift+S is the serial mouse)
+    if event.key_code() == code::F12 {
+        if fat::count() == 0 {
+            crate::status!(c"Not saved: no FAT disk found");
+        } else {
+            files::save_dialog(a.file_name.as_bytes(), files::SaveFor::Sheet);
+        }
+
+        return;
+    }
+
     if mods & KEY_MOD_CTRL != 0 {
         commit(a);
 
         match key {
-            code::S if mods & KEY_MOD_SHIFT != 0 || a.file_vol < 0 => {
+            code::S if a.file_vol < 0 => {
                 if fat::count() == 0 {
                     crate::status!(c"Not saved: no FAT disk found");
                 } else {

@@ -79,16 +79,22 @@ tools/mkfatimg.py --fat 16 --size 32 --mbr disk.img some/folder
 qemu-system-i386 -fda gentleos32-disk.img -hda disk.img -boot a
 ```
 
-## Write
+## GentleWorks
 
-A simple word processor, the first app of the office suite. Lines wrap
+The office suite: Write, Sheet and Slides. They save through the Save
+dialog in Files (Ctrl+S, or F12 to save as), and Files opens their files
+in them.
+
+### Write
+
+A simple word processor. Lines wrap
 at words, Ctrl+H turns a line into a heading and Ctrl+B makes bold text.
 It shows the page and the number of words, and saves Markdown (.md)
 files through the Save dialog in Files.
 
 <img src="docs/write.png" width="400" alt="Write with a heading, bold text and a wrapped paragraph">
 
-## Sheet
+### Sheet
 
 A simple spreadsheet: 26 columns and 99 rows of numbers, text and
 formulas like `=A1+B2*3` or `=SUM(A1:A9)`, with AVG, MIN, MAX and COUNT
@@ -96,6 +102,15 @@ too. It saves .csv files, with the formulas, which LibreOffice and Excel
 open.
 
 <img src="docs/sheet.png" width="400" alt="Sheet with a shopping list, its total and average">
+
+### Slides
+
+Simple presentations: up to 20 slides, each with a title and 8 points.
+PgUp and PgDn go between slides, Ctrl+N adds one and F5 shows them.
+Decks are saved as .sld text files, or as .odp files with a name ending
+in .odp, which LibreOffice Impress and PowerPoint open.
+
+<img src="docs/slides.png" width="400" alt="Slides showing a slide with a title and three points">
 
 ## Life, written in Rust
 
@@ -120,17 +135,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.4% | 554.9 KB |
-| Python | 4.8% | 29.9 KB |
-| Assembly | 3.2% | 20.2 KB |
-| C | 2.0% | 12.3 KB |
+| Rust | 88.8% | 578.6 KB |
+| Python | 4.6% | 29.9 KB |
+| Assembly | 3.1% | 20.2 KB |
+| C | 1.9% | 12.3 KB |
 | Makefile | 0.8% | 5.0 KB |
 | HTML | 0.6% | 3.7 KB |
-| Perl | 0.3% | 1.6 KB |
+| Perl | 0.2% | 1.6 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 628 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 652 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

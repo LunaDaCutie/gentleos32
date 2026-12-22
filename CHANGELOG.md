@@ -2,6 +2,21 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.3c - 2026-12-22
+
+### Added
+
+- Slides, for simple presentations: up to 20 slides with a title and 8
+  points each, and F5 to show them. Decks are saved as .sld text files,
+  or as .odp with a name ending in .odp, which LibreOffice Impress and
+  PowerPoint open
+- Write, Sheet and Slides are now called GentleWorks, the office suite
+
+### Fixed
+
+- Save as is F12 in Notepad, Write, Sheet and Slides. It was Ctrl+Shift+S,
+  which the system uses for the serial mouse, so it never reached them
+
 ## R0.0.3b - 2026-12-22
 
 ### Added
@@ -26,7 +41,7 @@ Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
 - Files makes folders (N), renames (F2) and deletes (Del) files and empty
   folders, when disk writing is on
-- Files is Notepad's Save dialog: Ctrl+S on new text, or Ctrl+Shift+S to
+- Files is Notepad's Save dialog: Ctrl+S on new text, or F12 to
   save under another name, opens it to pick a folder and type a name.
   Clicking a file takes its name. Ctrl+O in Notepad opens Files
 - The wallpaper and the desktop logo are saved in GENTLEOS.INI on C:,

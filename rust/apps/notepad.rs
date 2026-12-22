@@ -205,7 +205,7 @@ pub extern "C" fn rust_notepad_row_end(row: i32) -> i32 {
 
 // The window
 
-use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL, KEY_MOD_SHIFT};
+use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL};
 use crate::gui::*;
 use crate::kernel::event::Event;
 use crate::base::fat;
@@ -331,9 +331,19 @@ fn insert(ch: u8) {
 unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let a = STATE.get();
 
+    // F12: Save as, like on Windows (Ctrl+Shift+S is the serial mouse)
+    if event.key_code() == code::F12 {
+        if crate::base::fat::count() == 0 {
+            crate::status!(c"Not saved: no FAT disk found");
+        } else {
+            super::files::save_dialog(a.file_name.as_bytes(), super::files::SaveFor::Notepad);
+        }
+
+        return;
+    }
+
     if event.key_mods() & KEY_MOD_CTRL != 0 {
         match event.key_code() {
-            code::S if event.key_mods() & KEY_MOD_SHIFT != 0 => super::files::save_dialog(a.file_name.as_bytes(), super::files::SaveFor::Notepad),
             code::S => start_save(a),
             code::O => {
                 gui_launch_app(super::files::app_files.get());
@@ -503,7 +513,7 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
     }
 
     if (*window).active != 0 {
-        crate::status!(c"Type to write  \xb3  Ctrl+O: Open  Ctrl+S: Save  Ctrl+Shift+S: Save as");
+        crate::status!(c"Type to write  \xb3  Ctrl+O: Open  Ctrl+S: Save  F12: Save as");
     }
 }
 

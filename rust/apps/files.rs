@@ -90,6 +90,7 @@ pub enum SaveFor {
     Notepad,
     Write,
     Sheet,
+    Slides,
 }
 
 /// The extension of a file name, in lowercase
@@ -97,7 +98,7 @@ fn extension(name: &[u8]) -> Option<&'static [u8]> {
     let dot = name.iter().rposition(|&c| c == b'.')?;
     let ext = &name[dot + 1..];
 
-    [b"md".as_slice(), b"csv", b"txt"].into_iter().find(|e| ext.eq_ignore_ascii_case(e))
+    [b"md".as_slice(), b"csv", b"sld", b"txt"].into_iter().find(|e| ext.eq_ignore_ascii_case(e))
 }
 
 /// Save text to a file, with CR LF line ends like DOS and Windows
@@ -329,6 +330,7 @@ fn finish(a: &mut State) {
                 SaveFor::Notepad => (notepad::save_as(vol, dir, name), &notepad::app_notepad),
                 SaveFor::Write => (super::write::save_as(vol, dir, name), &super::write::app_write),
                 SaveFor::Sheet => (super::sheet::save_as(vol, dir, name), &super::sheet::app_sheet),
+                SaveFor::Slides => (super::slides::save_as(vol, dir, name), &super::slides::app_slides),
             };
 
             if !saved {
@@ -469,6 +471,7 @@ fn open_file(e: &DirEntry) {
             match extension(name) {
                 Some(b"md") => super::write::open_text(name, data, vol, dir),
                 Some(b"csv") => super::sheet::open_csv(name, data, vol, dir),
+                Some(b"sld") => super::slides::open_sld(name, data, vol, dir),
                 _ => notepad::open_text(name, data, vol, dir),
             }
         }

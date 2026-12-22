@@ -11,7 +11,7 @@
 
 use super::files::{self, SaveFor};
 use crate::base::fat;
-use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL, KEY_MOD_SHIFT};
+use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL};
 use crate::gui::*;
 use crate::kernel::event::Event;
 use crate::os::AppState;
@@ -412,9 +412,20 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let a = STATE.get();
     let mods = event.key_mods();
 
+    // F12: Save as, like on Windows (Ctrl+Shift+S is the serial mouse)
+    if event.key_code() == code::F12 {
+        if fat::count() == 0 {
+            crate::status!(c"Not saved: no FAT disk found");
+        } else {
+            files::save_dialog(a.file_name.as_bytes(), files::SaveFor::Write);
+        }
+
+        return;
+    }
+
     if mods & KEY_MOD_CTRL != 0 {
         match event.key_code() {
-            code::S if mods & KEY_MOD_SHIFT != 0 || a.file_vol < 0 => {
+            code::S if a.file_vol < 0 => {
                 if fat::count() == 0 {
                     crate::status!(c"Not saved: no FAT disk found");
                 } else {
@@ -479,7 +490,7 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
     }
 
     if (*window).active != 0 {
-        crate::status!(c"Ctrl+H: Heading  Ctrl+B: Bold  \xb3  Ctrl+O: Open  Ctrl+S: Save");
+        crate::status!(c"Ctrl+H: Heading  Ctrl+B: Bold  \xb3  Ctrl+O, Ctrl+S, F12: Save as");
     }
 }
 

@@ -34,6 +34,7 @@ pub mod racer;
 pub mod settings;
 pub mod shade;
 pub mod sheet;
+pub mod slides;
 pub mod snake;
 pub mod sounds;
 pub mod sudoku;

@@ -1,0 +1,770 @@
+// Copyright (c) 2026 Luna
+// Distributed under the terms of GPL-2 License
+//
+// File: apps/slides.rs - Slides, simple presentations, part of GentleWorks
+//
+// A deck has up to 20 slides, each with a title and up to 8 points. F5
+// shows them, one at a time. Decks are saved as .sld text files, like
+//
+//   # The title
+//   - A point
+//   - Another point
+//
+// or, with a name ending in .odp, as an OpenDocument presentation, which
+// LibreOffice Impress and PowerPoint open.
+
+use super::files::{self, SaveFor};
+use crate::base::fat;
+use crate::base::heap::{heap_alloc, heap_free};
+use crate::base::key::{code, key_char_for_code, KEY_MOD_ALT, KEY_MOD_CTRL};
+use crate::gui::*;
+use crate::kernel::event::Event;
+use crate::os::AppState;
+use crate::text;
+
+const SLIDES_MAX: usize = 20;
+const POINTS: usize = 8;
+const TITLE_MAX: usize = 40;
+const POINT_MAX: usize = 48;
+const FIELDS: usize = 1 + POINTS;
+
+const PADDING: i32 = 6;
+const CHAR_W: i32 = 8;
+const CHAR_H: i32 = 16;
+
+const SLIDE_X: i32 = PADDING;
+const SLIDE_Y: i32 = TITLE_BAR_HEIGHT + PADDING;
+const SLIDE_W: i32 = 512;
+const SLIDE_H: i32 = 288;
+const TITLE_Y: i32 = SLIDE_Y + 28;
+const POINTS_X: i32 = SLIDE_X + 40;
+const POINTS_Y: i32 = SLIDE_Y + 80;
+const POINT_GAP: i32 = 24;
+
+const INFO_Y: i32 = SLIDE_Y + SLIDE_H + PADDING;
+const INFO_H: i32 = 8;
+
+const WIDTH: i32 = SLIDE_X + SLIDE_W + PADDING;
+const HEIGHT: i32 = INFO_Y + INFO_H + PADDING;
+
+/// The square before each point, in the 8x16 font
+const BULLET: u8 = 0xfe;
+
+#[derive(Clone, Copy)]
+struct Slide {
+    title: [u8; TITLE_MAX],
+    points: [[u8; POINT_MAX]; POINTS],
+}
+
+impl Slide {
+    const EMPTY: Slide = Slide { title: [0; TITLE_MAX], points: [[0; POINT_MAX]; POINTS] };
+
+    /// A field, 0 is the title and 1 to 8 the points
+    fn field(&self, f: usize) -> &[u8] {
+        let b: &[u8] = if f == 0 { &self.title } else { &self.points[f - 1] };
+        &b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())]
+    }
+
+    fn field_mut(&mut self, f: usize) -> &mut [u8] {
+        if f == 0 {
+            &mut self.title
+        } else {
+            &mut self.points[f - 1]
+        }
+    }
+
+    /// The points up to the last one with text
+    fn point_count(&self) -> usize {
+        (1..FIELDS).rev().find(|&f| !self.field(f).is_empty()).unwrap_or(0)
+    }
+}
+
+struct State {
+    win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 2>,
+
+    slides: [Slide; SLIDES_MAX],
+    count: usize,
+    current: usize,
+    field: usize,
+    col: usize,
+    showing: bool,
+    /// Whether the last save worked
+    saved: bool,
+
+    file_name: Text<48>,
+    file_vol: i32,
+    file_dir: u32,
+}
+
+static STATE: AppSlot<State> = AppSlot::new();
+
+use crate::data::icon_slides;
+
+pub static app_slides: AppState<App> = app(c"Slides", &raw const icon_slides, init_app);
+
+// Drawing
+
+fn draw_slide(a: &mut State) {
+    let t = theme();
+    let rect = Rect::new(SLIDE_X, SLIDE_Y, SLIDE_W, SLIDE_H);
+    let s = a.slides[a.current];
+    let editing = !a.showing && a.win.window.active != 0;
+
+    a.win.rect(rect, t.card_front_bg);
+    a.win.border(rect, t.border);
+
+    // A band of the accent color under the title
+    a.win.rect(Rect::new(SLIDE_X + 24, TITLE_Y + CHAR_H + 10, SLIDE_W - 48, 2), t.accent);
+
+    let title = s.field(0);
+    let title_x = SLIDE_X + (SLIDE_W - title.len().max(1) as i32 * CHAR_W) / 2;
+
+    for f in 0..FIELDS {
+        let text = s.field(f);
+        let (x, y) = if f == 0 { (title_x, TITLE_Y) } else { (POINTS_X, POINTS_Y + (f as i32 - 1) * POINT_GAP) };
+        let max = if f == 0 { TITLE_MAX } else { POINT_MAX };
+
+        if f > 0 && !text.is_empty() {
+            a.win.char_at(x - 2 * CHAR_W, y, font_8x16(), BULLET, t.accent, t.card_front_bg);
+        }
+
+        for i in 0..=text.len().min(max - 1) {
+            let is_cursor = editing && f == a.field && i == a.col;
+
+            if i == text.len() && !is_cursor {
+                break;
+            }
+
+            let ch = text.get(i).copied().unwrap_or(b' ');
+            let (fg, bg) = if is_cursor {
+                (t.accent_fg, t.accent)
+            } else if f == 0 {
+                (t.accent, t.card_front_bg)
+            } else {
+                (t.card_black_fg, t.card_front_bg)
+            };
+
+            if f == 0 {
+                a.win.char_bold_at(x + i as i32 * CHAR_W, y, font_8x16(), ch, fg, bg);
+            } else {
+                a.win.char_at(x + i as i32 * CHAR_W, y, font_8x16(), ch, fg, bg);
+            }
+        }
+    }
+
+    // Show where an empty title or point is being typed
+    if editing && s.field(a.field).is_empty() && a.field > 0 {
+        let y = POINTS_Y + (a.field as i32 - 1) * POINT_GAP;
+        a.win.char_at(POINTS_X - 2 * CHAR_W, y, font_8x16(), BULLET, t.border, t.card_front_bg);
+    }
+
+    let num = text!(8, "{}", a.current + 1);
+    a.win.text_at(SLIDE_X + SLIDE_W - 8 - num.as_bytes().len() as i32 * 8, SLIDE_Y + SLIDE_H - 14, font_8x8(), num.as_cstr(), t.border, t.card_front_bg);
+
+    a.win.render(rect);
+}
+
+fn draw_info(a: &mut State) {
+    let t = theme();
+    let rect = Rect::new(PADDING, INFO_Y, WIDTH - 2 * PADDING, INFO_H);
+    let info = if a.showing {
+        text!(64, "Slide {}/{}   Arrows: Next, back   Esc: Stop", a.current + 1, a.count)
+    } else {
+        text!(64, "Slide {}/{}   Ctrl+N: New  Ctrl+D: Delete  F5: Show", a.current + 1, a.count)
+    };
+
+    a.win.rect(rect, t.widget_bg);
+    a.win.text_at(PADDING, INFO_Y, font_8x8(), info.as_cstr(), t.widget_fg, t.widget_bg);
+
+    if a.file_vol >= 0 {
+        a.win.text_cr(rect, 0, font_8x8(), a.file_name.as_cstr(), t.title_inact_fg, t.widget_bg);
+    }
+
+    a.win.render(rect);
+}
+
+fn update(a: &mut State) {
+    draw_slide(a);
+    draw_info(a);
+}
+
+// Editing
+
+fn field_max(f: usize) -> usize {
+    if f == 0 { TITLE_MAX - 1 } else { POINT_MAX - 1 }
+}
+
+fn insert(a: &mut State, ch: u8) {
+    let (f, col) = (a.field, a.col);
+    let len = a.slides[a.current].field(f).len();
+
+    if len >= field_max(f) {
+        return;
+    }
+
+    let b = a.slides[a.current].field_mut(f);
+    b.copy_within(col..len, col + 1);
+    b[col] = ch;
+    a.col += 1;
+}
+
+fn delete_at(a: &mut State, col: usize) {
+    let f = a.field;
+    let len = a.slides[a.current].field(f).len();
+
+    if col >= len {
+        return;
+    }
+
+    let b = a.slides[a.current].field_mut(f);
+    b.copy_within(col + 1..len, col);
+    b[len - 1] = 0;
+}
+
+fn go_field(a: &mut State, f: usize) {
+    a.field = f.min(FIELDS - 1);
+    a.col = a.col.min(a.slides[a.current].field(a.field).len());
+}
+
+fn go_slide(a: &mut State, n: usize) {
+    a.current = n.min(a.count - 1);
+    a.field = 0;
+    a.col = a.slides[a.current].field(0).len();
+}
+
+fn new_slide(a: &mut State) {
+    if a.count == SLIDES_MAX {
+        unsafe { crate::status!(c"A deck has at most %u slides", SLIDES_MAX as u32) };
+        return;
+    }
+
+    let at = a.current + 1;
+    a.slides.copy_within(at..a.count, at + 1);
+    a.slides[at] = Slide::EMPTY;
+    a.count += 1;
+    go_slide(a, at);
+}
+
+fn delete_slide(a: &mut State) {
+    if a.count == 1 {
+        a.slides[0] = Slide::EMPTY;
+    } else {
+        a.slides.copy_within(a.current + 1..a.count, a.current);
+        a.count -= 1;
+    }
+
+    go_slide(a, a.current);
+}
+
+// Files: the .sld text format
+
+fn to_sld(a: &State, out: &mut [u8]) -> usize {
+    let mut n = 0;
+    let mut put = |s: &[u8]| {
+        out[n..n + s.len()].copy_from_slice(s);
+        n += s.len();
+    };
+
+    for (i, s) in a.slides[..a.count].iter().enumerate() {
+        if i > 0 {
+            put(b"\n");
+        }
+
+        put(b"# ");
+        put(s.field(0));
+        put(b"\n");
+
+        for f in 1..=s.point_count() {
+            put(b"- ");
+            put(s.field(f));
+            put(b"\n");
+        }
+    }
+
+    n
+}
+
+fn load_sld(a: &mut State, data: &[u8]) {
+    a.count = 0;
+    let mut next = 1;
+
+    for line in data.split(|&c| c == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let clean = |s: &[u8], b: &mut [u8]| {
+            b.fill(0);
+            let n = s.len().min(b.len() - 1);
+            for (d, &c) in b.iter_mut().zip(&s[..n]) {
+                *d = if (b' '..=b'~').contains(&c) { c } else { b'?' };
+            }
+        };
+
+        if let Some(title) = line.strip_prefix(b"# ").or(line.strip_prefix(b"#")) {
+            if a.count == SLIDES_MAX {
+                break;
+            }
+
+            a.slides[a.count] = Slide::EMPTY;
+            clean(title, &mut a.slides[a.count].title);
+            a.count += 1;
+            next = 1;
+        } else if let Some(point) = line.strip_prefix(b"- ").or(line.strip_prefix(b"-")) {
+            if a.count == 0 {
+                a.slides[0] = Slide::EMPTY;
+                a.count = 1;
+            }
+
+            if next < FIELDS {
+                clean(point, a.slides[a.count - 1].field_mut(next));
+                next += 1;
+            }
+        }
+    }
+
+    if a.count == 0 {
+        a.slides[0] = Slide::EMPTY;
+        a.count = 1;
+    }
+}
+
+// Files: .odp, a ZIP file of XML files, stored without compression
+
+struct Zip<'a> {
+    buf: &'a mut [u8],
+    len: usize,
+    files: [(&'static [u8], usize, u32, u32); 3], // Name, header offset, CRC, size
+    count: usize,
+    start: usize,
+    full: bool,
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = !0u32;
+
+    for &b in data {
+        crc ^= b as u32;
+
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+
+    !crc
+}
+
+impl Zip<'_> {
+    fn put(&mut self, s: &[u8]) {
+        if self.len + s.len() > self.buf.len() {
+            self.full = true;
+            return;
+        }
+
+        self.buf[self.len..self.len + s.len()].copy_from_slice(s);
+        self.len += s.len();
+    }
+
+    fn put16(&mut self, v: u16) {
+        self.put(&v.to_le_bytes());
+    }
+
+    fn put32(&mut self, v: u32) {
+        self.put(&v.to_le_bytes());
+    }
+
+    /// Text in XML, with & < > and " written as entities
+    fn put_xml(&mut self, s: &[u8]) {
+        for &c in s {
+            match c {
+                b'&' => self.put(b"&amp;"),
+                b'<' => self.put(b"&lt;"),
+                b'>' => self.put(b"&gt;"),
+                b'"' => self.put(b"&quot;"),
+                _ => self.put(&[c]),
+            }
+        }
+    }
+
+    fn begin(&mut self, name: &'static [u8]) {
+        self.files[self.count] = (name, self.len, 0, 0);
+        self.put32(0x0403_4b50);
+        self.put16(20); // Version needed, 2.0
+        self.put16(0); // Flags
+        self.put16(0); // Stored
+        self.put16(0); // Time
+        self.put16(DOS_DATE);
+        self.put32(0); // CRC, set in end()
+        self.put32(0); // Sizes, set in end()
+        self.put32(0);
+        self.put16(name.len() as u16);
+        self.put16(0);
+        self.put(name);
+        self.start = self.len;
+    }
+
+    fn end(&mut self) {
+        if self.full {
+            return;
+        }
+
+        let (_, at, _, _) = self.files[self.count];
+        let size = (self.len - self.start) as u32;
+        let crc = crc32(&self.buf[self.start..self.len]);
+
+        self.buf[at + 14..at + 18].copy_from_slice(&crc.to_le_bytes());
+        self.buf[at + 18..at + 22].copy_from_slice(&size.to_le_bytes());
+        self.buf[at + 22..at + 26].copy_from_slice(&size.to_le_bytes());
+        self.files[self.count].2 = crc;
+        self.files[self.count].3 = size;
+        self.count += 1;
+    }
+
+    /// The central directory, at the end
+    fn finish(&mut self) {
+        let dir = self.len;
+
+        for i in 0..self.count {
+            let (name, at, crc, size) = self.files[i];
+
+            self.put32(0x0201_4b50);
+            self.put16(20); // Made by
+            self.put16(20); // Needed
+            self.put16(0);
+            self.put16(0);
+            self.put16(0);
+            self.put16(DOS_DATE);
+            self.put32(crc);
+            self.put32(size);
+            self.put32(size);
+            self.put16(name.len() as u16);
+            self.put16(0); // Extra
+            self.put16(0); // Comment
+            self.put16(0); // Disk
+            self.put16(0); // Internal attributes
+            self.put32(0); // External attributes
+            self.put32(at as u32);
+            self.put(name);
+        }
+
+        let dir_size = self.len - dir;
+
+        self.put32(0x0605_4b50);
+        self.put16(0);
+        self.put16(0);
+        self.put16(self.count as u16);
+        self.put16(self.count as u16);
+        self.put32(dir_size as u32);
+        self.put32(dir as u32);
+        self.put16(0);
+    }
+}
+
+/// 1 January 1980, a valid date for the files in the ZIP
+const DOS_DATE: u16 = (1 << 5) | 1;
+
+const ODP_MIME: &[u8] = b"application/vnd.oasis.opendocument.presentation";
+
+const ODP_MANIFEST: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\">\n\
+ <manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.2\" manifest:media-type=\"application/vnd.oasis.opendocument.presentation\"/>\n\
+ <manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>\n\
+</manifest:manifest>\n";
+
+const ODP_HEAD: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
+xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" \
+xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" \
+xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" \
+xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" \
+office:version=\"1.2\">\n<office:body>\n<office:presentation>\n";
+
+const ODP_TAIL: &[u8] = b"</office:presentation>\n</office:body>\n</office:document-content>\n";
+
+/// The deck as an .odp file in out, return its size, 0 if it didn't fit
+fn to_odp(a: &State, out: &mut [u8]) -> usize {
+    let mut z = Zip { buf: out, len: 0, files: [(b"", 0, 0, 0); 3], count: 0, start: 0, full: false };
+
+    // The type goes first and stored, so it can be read at a known place
+    z.begin(b"mimetype");
+    z.put(ODP_MIME);
+    z.end();
+
+    z.begin(b"META-INF/manifest.xml");
+    z.put(ODP_MANIFEST);
+    z.end();
+
+    z.begin(b"content.xml");
+    z.put(ODP_HEAD);
+
+    for (i, s) in a.slides[..a.count].iter().enumerate() {
+        let name = text!(16, "Slide {}", i + 1);
+
+        z.put(b"<draw:page draw:name=\"");
+        z.put(name.as_bytes());
+        z.put(b"\">\n<draw:frame presentation:class=\"title\" svg:x=\"2cm\" svg:y=\"1cm\" svg:width=\"24cm\" svg:height=\"3cm\">");
+        z.put(b"<draw:text-box><text:p>");
+        z.put_xml(s.field(0));
+        z.put(b"</text:p></draw:text-box></draw:frame>\n");
+
+        if s.point_count() > 0 {
+            z.put(b"<draw:frame presentation:class=\"outline\" svg:x=\"2cm\" svg:y=\"4.5cm\" svg:width=\"24cm\" svg:height=\"10cm\">");
+            z.put(b"<draw:text-box><text:list>");
+
+            for f in 1..=s.point_count() {
+                z.put(b"<text:list-item><text:p>");
+                z.put_xml(s.field(f));
+                z.put(b"</text:p></text:list-item>");
+            }
+
+            z.put(b"</text:list></draw:text-box></draw:frame>\n");
+        }
+
+        z.put(b"</draw:page>\n");
+    }
+
+    z.put(ODP_TAIL);
+    z.end();
+    z.finish();
+
+    if z.full { 0 } else { z.len }
+}
+
+fn ends_with_ignore_case(s: &[u8], end: &[u8]) -> bool {
+    s.len() >= end.len() && s[s.len() - end.len()..].eq_ignore_ascii_case(end)
+}
+
+fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
+    let size = 96 * 1024;
+    let buf = unsafe { heap_alloc(size, c"Slides file".as_ptr() as *const u8, 0) };
+
+    if buf.is_null() {
+        unsafe { crate::status!(c"Not enough memory to save") };
+        return;
+    }
+
+    let out = unsafe { core::slice::from_raw_parts_mut(buf, size) };
+    let odp = ends_with_ignore_case(name, b".odp");
+
+    let result = if odp {
+        match to_odp(a, out) {
+            0 => Err("The deck is too big"),
+            len => fat::write_file(vol, dir, name, &out[..len]),
+        }
+    } else {
+        let len = to_sld(a, out);
+        files::save_text(vol, dir, name, &out[..len])
+    };
+
+    unsafe { heap_free(buf) };
+    a.saved = result.is_ok();
+
+    match result {
+        // An .odp is a copy for other apps, Ctrl+S keeps saving the .sld
+        Ok(()) if odp => {
+            let msg = text!(80, "Saved {} for LibreOffice and PowerPoint", core::str::from_utf8(name).unwrap_or("the file"));
+            unsafe { crate::status!(c"%s", msg.ptr()) };
+            unsafe { files::refresh() };
+        }
+        Ok(()) => {
+            a.file_vol = vol as i32;
+            a.file_dir = dir;
+            a.file_name.clear();
+            name.iter().for_each(|&c| a.file_name.push(c));
+
+            let msg = text!(80, "Saved {}", core::str::from_utf8(name).unwrap_or("the file"));
+            unsafe { crate::status!(c"%s", msg.ptr()) };
+            unsafe { files::refresh() };
+        }
+        Err(why) => {
+            let msg = text!(80, "Not saved: {}", why);
+            unsafe { crate::status!(c"%s", msg.ptr()) };
+        }
+    }
+
+    draw_info(a);
+}
+
+/// Called by the Save dialog, .sld is added to a name without extension
+pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    let a = STATE.get();
+    let mut full = Text::<48>::new();
+
+    name.iter().for_each(|&c| full.push(c));
+
+    if !name.contains(&b'.') {
+        b".sld".iter().for_each(|&c| full.push(c));
+    }
+
+    save(a, vol, dir, full.as_bytes());
+    a.saved
+}
+
+/// Open a .sld file from Files
+pub unsafe fn open_sld(name: &[u8], data: &[u8], vol: usize, dir: u32) {
+    gui_launch_app(app_slides.get());
+
+    if !STATE.is_open() {
+        return;
+    }
+
+    let a = STATE.get();
+
+    load_sld(a, data);
+    a.showing = false;
+    go_slide(a, 0);
+    a.file_vol = vol as i32;
+    a.file_dir = dir;
+    a.file_name.clear();
+    name.iter().take(40).for_each(|&c| a.file_name.push(c));
+    update(a);
+}
+
+// The window
+
+fn show_key(a: &mut State, key: u8) {
+    match key {
+        code::ESC | code::F5 => a.showing = false,
+        code::RIGHT | code::DOWN | code::PGDN | code::SPACE | code::ENTER => go_slide(a, a.current + 1),
+        code::LEFT | code::UP | code::PGUP | code::BKSP => go_slide(a, a.current.saturating_sub(1)),
+        code::HOME => go_slide(a, 0),
+        code::END => go_slide(a, a.count - 1),
+        _ => {}
+    }
+}
+
+unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
+    let a = STATE.get();
+    let mods = event.key_mods();
+    let key = event.key_code();
+
+    if a.showing {
+        show_key(a, key);
+        update(a);
+        return;
+    }
+
+    // F12: Save as, like on Windows (Ctrl+Shift+S is the serial mouse)
+    if event.key_code() == code::F12 {
+        if fat::count() == 0 {
+            crate::status!(c"Not saved: no FAT disk found");
+        } else {
+            files::save_dialog(a.file_name.as_bytes(), files::SaveFor::Slides);
+        }
+
+        return;
+    }
+
+    if mods & KEY_MOD_CTRL != 0 {
+        match key {
+            code::S if a.file_vol < 0 => {
+                if fat::count() == 0 {
+                    crate::status!(c"Not saved: no FAT disk found");
+                } else {
+                    files::save_dialog(a.file_name.as_bytes(), SaveFor::Slides);
+                }
+            }
+            code::S => {
+                let name = a.file_name;
+                save(a, a.file_vol as usize, a.file_dir, name.as_bytes());
+            }
+            code::O => gui_launch_app(files::app_files.get()),
+            code::N => new_slide(a),
+            code::D => delete_slide(a),
+            _ => return,
+        }
+
+        update(a);
+        return;
+    }
+
+    let len = a.slides[a.current].field(a.field).len();
+
+    match key {
+        code::F5 => {
+            a.showing = true;
+            crate::status!(c"Showing the slides, Esc to stop");
+        }
+        code::LEFT => a.col = a.col.saturating_sub(1),
+        code::RIGHT => a.col = (a.col + 1).min(len),
+        code::HOME => a.col = 0,
+        code::END => a.col = len,
+        code::UP => go_field(a, a.field.saturating_sub(1)),
+        code::DOWN => go_field(a, a.field + 1),
+        code::ENTER => {
+            go_field(a, a.field + 1);
+            a.col = a.slides[a.current].field(a.field).len();
+        }
+        code::PGUP => go_slide(a, a.current.saturating_sub(1)),
+        code::PGDN => go_slide(a, a.current + 1),
+        code::DEL => delete_at(a, a.col),
+        code::BKSP if a.col > 0 => {
+            a.col -= 1;
+            delete_at(a, a.col);
+        }
+        code::BKSP if a.field > 0 => {
+            go_field(a, a.field - 1);
+            a.col = a.slides[a.current].field(a.field).len();
+        }
+        _ => {
+            if mods & KEY_MOD_ALT != 0 {
+                return;
+            }
+
+            let ch = key_char_for_code(key, mods);
+
+            if !(b' '..=b'~').contains(&ch) {
+                return;
+            }
+
+            insert(a, ch);
+        }
+    }
+
+    update(a);
+}
+
+unsafe extern "C" fn on_active_change(window: *mut Window) {
+    if (*window).visible != 0 {
+        draw_slide(STATE.get());
+    }
+
+    if (*window).active != 0 {
+        crate::status!(c"Type the title and points, PgUp/PgDn: Slides  \xb3  Ctrl+O, Ctrl+S");
+    }
+}
+
+unsafe extern "C" fn draw_window(window: *mut Window) {
+    let a = STATE.get();
+
+    gui_window_draw_frame(window, theme().widget_bg);
+    gui_window_draw_widgets(window);
+    update(a);
+}
+
+unsafe extern "C" fn close_window(window: *mut Window) {
+    STATE.close(window, &app_slides);
+}
+
+unsafe extern "C" fn init_app() -> i32 {
+    let Some(a) = STATE.open(c"Slides app") else {
+        return E_NOT_ENOUGH_MEMORY;
+    };
+
+    a.slides[0] = Slide::EMPTY;
+    a.count = 1;
+    a.current = 0;
+    a.field = 0;
+    a.col = 0;
+    a.showing = false;
+    a.file_name.clear();
+    a.file_vol = -1;
+    a.file_dir = 0;
+
+    a.win.init(WIDTH, HEIGHT, c"Slides");
+    a.win.window.draw = Some(draw_window);
+    a.win.window.on_close = Some(close_window);
+    a.win.window.on_key_down = Some(on_key_down);
+    a.win.window.on_active_change = Some(on_active_change);
+
+    app_slides.get().main_window = a.win.win();
+
+    E_OK
+}
