@@ -430,7 +430,8 @@ fn grid_color(layer: &Layer, x: i32, y: i32) -> u8 {
 /// The index of the scene color, the threshold comes from the dither matrix
 /// dx is the distance to the disc in scene pixels of the height, so that it
 /// stays round on wide screens
-fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], x: i32, y: i32, dx: i32, threshold: i32) -> usize {
+/// Also tells if it's the sky, nothing in front of it
+fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], x: i32, y: i32, dx: i32, threshold: i32) -> (usize, bool) {
     let dy = y - w.disc_y;
     let dist = dx * dx + dy * dy;
     let mut level = y * (SKY_STEPS * LEVELS) / w.horizon;
@@ -442,6 +443,7 @@ fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], 
     level = level.min(SKY_STEPS * LEVELS);
 
     let mut ret = (level / LEVELS + (threshold < level % LEVELS) as i32) as usize;
+    let sky = ret;
 
     if w.stars && y < 260 && is_star(x, y) {
         ret = WHITE as usize;
@@ -493,7 +495,8 @@ fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], 
         }
     }
 
-    ret
+    let only_sky = ret == sky && !(w.stars && y < 260 && is_star(x, y)) && dist >= w.disc_r * w.disc_r;
+    (ret, only_sky)
 }
 
 /// Draw a moon, "GentleOS/32" twice the font size, and "Rust Edition by
@@ -578,8 +581,10 @@ fn logo_set_colors(w: &Wallpaper) {
     colors[LOGO_ACCENT as usize] = theme().accent;
 }
 
-/// Draw a part of a row of the wallpaper, scaled to the given size
-pub unsafe fn gui_wallpaper_draw_row(dst: *mut u8, x: i32, y: i32, count: i32, size: Size) {
+/// Draw a part of a row of the wallpaper, scaled to the given size. With
+/// true_sky, the sky is left as TRUE_SKY, for the screen to draw it with
+/// all its colors (see gui_wallpaper_sky_row).
+pub unsafe fn gui_wallpaper_draw_row(dst: *mut u8, x: i32, y: i32, count: i32, size: Size, true_sky: bool) {
     let w = current();
     let s = STATE.get();
     let scene_y = y * SCENE_HEIGHT / size.height;
@@ -593,7 +598,8 @@ pub unsafe fn gui_wallpaper_draw_row(dst: *mut u8, x: i32, y: i32, count: i32, s
 
         let dx = (x - disc_x) * SCENE_HEIGHT / size.height;
 
-        *px = COLOR_SLOTS[scene_color(w, &s.layer_tops, scene_x, scene_y, dx, threshold)];
+        let (color, sky) = scene_color(w, &s.layer_tops, scene_x, scene_y, dx, threshold);
+        *px = if sky && true_sky { super::fb::TRUE_SKY } else { COLOR_SLOTS[color] };
     }
 
     if gui_logo_visible == 0 || size.width < LOGO_MIN_WIDTH || y < LOGO_Y || y >= LOGO_Y + LOGO_H as i32 {
@@ -649,4 +655,52 @@ pub fn gui_wallpaper_set(index: i32) {
     }
 
     logo_set_colors(w);
+}
+
+/// A row of the sky with all its colors: its color away from the disc,
+/// and where the glow around the disc starts
+pub struct SkyRow {
+    level: i32,
+    dy: i32,
+    pixel: u32,
+}
+
+/// The sky's level (in 256ths) to its color, as a pixel value
+fn sky_pixel(w: &Wallpaper, level: i32) -> u32 {
+    let level = level.clamp(0, SKY_STEPS * LEVELS * 256);
+    let pos = level / LEVELS;
+    let (i, f) = ((pos >> 8) as usize, (pos & 255) as u32);
+    let (a, b) = (w.colors[i.min(SKY_STEPS as usize)], w.colors[(i + 1).min(SKY_STEPS as usize)]);
+    let mix = |sh: u32| (((a >> sh) & 0xff) * (256 - f) + ((b >> sh) & 0xff) * f) / 256;
+
+    crate::kernel::vga::pixel_value(mix(16) << 16 | mix(8) << 8 | mix(0))
+}
+
+pub fn gui_wallpaper_sky_row(y: i32, size: Size) -> SkyRow {
+    let w = current();
+    let fine_y = y * SCENE_HEIGHT * 256 / size.height.max(1);
+    let level = fine_y * (SKY_STEPS * LEVELS) / w.horizon.max(1);
+    let dy = fine_y / 256 - w.disc_y;
+
+    SkyRow { level, dy, pixel: sky_pixel(w, level) }
+}
+
+/// The pixel value of the sky at x of that row
+pub fn gui_wallpaper_sky_at(row: &SkyRow, x: i32, size: Size) -> u32 {
+    let w = current();
+    let glow = w.glow_r * w.glow_r;
+
+    if row.dy * row.dy >= glow {
+        return row.pixel;
+    }
+
+    let disc_x = w.disc_x * size.width / SCENE_WIDTH;
+    let dx = (x - disc_x) * SCENE_HEIGHT / size.height.max(1);
+    let dist = dx * dx + row.dy * row.dy;
+
+    if dist >= glow {
+        return row.pixel;
+    }
+
+    sky_pixel(w, row.level + ((GLOW_MAX * 256) as i64 * (glow - dist) as i64 / glow as i64) as i32)
 }

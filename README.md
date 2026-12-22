@@ -41,6 +41,10 @@ GentleOS starts in 640x480 with 16 colors, which works on any VGA card. Press
 (1920x1080 and more), then 256, 65536 or 16.7 million colors. The choice is
 saved, and Settings shows it.
 
+The windows keep their 16 colors in every mode. With 65536 colors or
+more, the sky of the wallpaper is a smooth gradient instead of a dither
+pattern, and Pictures shows photos with all their colors.
+
 <img src="docs/fullhd.png" width="600" alt="The desktop at 1920x1080 in 16.7 million colors">
 
 ## Wallpapers
@@ -136,6 +140,16 @@ Devices can be plugged in and taken out while GentleOS runs: the status
 bar says what happened, and Files shows new drives. Close the files of a
 drive before taking it out, since saving is done at once.
 
+## Pictures
+
+Shows `.bmp` pictures opened in Files, made smaller to fit when they're
+big: uncompressed ones with 1 to 32 bits per pixel, which is what most
+programs save. With 65536 colors or more they have all their colors;
+with 256 colors they're dithered, and with 16 colors they don't look
+like much.
+
+<img src="docs/pictures.png" width="400" alt="Pictures showing a sunset photo in 16.7 million colors">
+
 ## Sound
 
 Player plays the built-in songs on the PC speaker, and `.wav` files on
@@ -205,8 +219,8 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.5% | 730.6 KB |
-| Python | 4.5% | 36.6 KB |
+| Rust | 89.7% | 745.2 KB |
+| Python | 4.4% | 36.6 KB |
 | Assembly | 2.5% | 20.6 KB |
 | C | 2.2% | 17.9 KB |
 | Makefile | 0.6% | 4.8 KB |
@@ -215,7 +229,7 @@ rustup target add i586-unknown-linux-gnu
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 816 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 831 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

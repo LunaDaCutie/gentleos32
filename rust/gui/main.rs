@@ -27,7 +27,7 @@ use core::ptr::null_mut;
 const UART_MODE_MOUSE: i32 = 1;
 
 /// The apps in the launcher, in this order
-static APPS: [&AppState<App>; 29] = [
+static APPS: [&AppState<App>; 30] = [
     &about::app_about,
     &clock::app_clock,
     &calendar::app_calendar,
@@ -56,6 +56,7 @@ static APPS: [&AppState<App>; 29] = [
     &write::app_write,
     &sheet::app_sheet,
     &slides::app_slides,
+    &pictures::app_pictures,
     &installer::app_installer,
 ];
 

@@ -68,7 +68,7 @@ fn draw_preview(a: &mut State) {
 
     for y in 0..r.height {
         let row = unsafe { a.win.pixels.as_mut_ptr().add(((r.y + y) * pitch + r.x) as usize) };
-        unsafe { gui_wallpaper_draw_row(row, 0, y, r.width, size) };
+        unsafe { gui_wallpaper_draw_row(row, 0, y, r.width, size, false) };
     }
 
     // Status bar and taskbar

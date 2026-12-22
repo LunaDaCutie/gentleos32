@@ -87,8 +87,11 @@ pub static PIXELS: crate::os::AppState<[u32; 256]> = crate::os::AppState::new([0
 /// The table changed, so the whole screen has to be copied again
 pub static PIXELS_CHANGED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// The colors of the 256 indexes, as 0xRRGGBB
+pub static COLORS: crate::os::AppState<[u32; 256]> = crate::os::AppState::new([0; 256]);
+
 /// The 256 colors a VGA card starts with, which the GUI only partly changes
-fn default_color(i: usize) -> u32 {
+pub fn default_color(i: usize) -> u32 {
     const EGA: [u32; 16] = [
         0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
         0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff,
@@ -124,7 +127,7 @@ pub fn direct_color() -> bool {
 }
 
 /// The pixel value of a color in a mode with more than 256 colors
-fn pixel_value(rgb: u32) -> u32 {
+pub fn pixel_value(rgb: u32) -> u32 {
     let f = system_info().fb_rgb;
     // Red, green and blue as (position, size), like in multiboot
     let part = |value: u32, pos: u8, size: u8| ((value & 0xff) >> (8 - size.min(8) as u32)) << pos;
@@ -134,6 +137,8 @@ fn pixel_value(rgb: u32) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn krn_vga_set_color(index: i32, rgb: u32) {
+    COLORS.get()[(index & 0xff) as usize] = rgb;
+
     if direct_color() {
         let value = pixel_value(rgb);
         let slot = &mut PIXELS.get()[(index & 0xff) as usize];
@@ -160,6 +165,10 @@ pub extern "C" fn krn_vga_set_color(index: i32, rgb: u32) {
 
 #[no_mangle]
 pub extern "C" fn krn_vga_init() {
+    for (i, c) in COLORS.get().iter_mut().enumerate() {
+        *c = default_color(i);
+    }
+
     let si = system_info();
 
     if si.fb_fields_valid == 0 || !matches!(si.fb_bpp, 8 | 15 | 16 | 24 | 32) {

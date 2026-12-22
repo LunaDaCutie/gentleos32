@@ -20,6 +20,35 @@ use core::sync::atomic::Ordering;
 use crate::os::{system_info, AppState};
 use core::ptr::{copy_nonoverlapping, null_mut, write_bytes};
 
+/// With more than 256 colors, these indexes get their color from the
+/// sky of the wallpaper, or from a picture with all its colors
+pub const TRUE_SKY: u8 = 254;
+pub const TRUE_PICTURE: u8 = 255;
+
+/// A picture with all its colors, in a window: where, and its pixels
+#[derive(Clone, Copy)]
+struct Picture {
+    window: *const super::Window,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    pixels: *const u32,
+}
+
+static PICTURE: AppState<Option<Picture>> = AppState::new(None);
+
+/// Show a picture of 0xRRGGBB pixels where its window has TRUE_PICTURE,
+/// at x, y in the window. None to stop.
+pub fn gui_fb_set_picture(window: *const super::Window, x: i32, y: i32, width: i32, height: i32, pixels: *const u32) {
+    *PICTURE.get() = if pixels.is_null() { None } else { Some(Picture { window, x, y, width, height, pixels }) };
+}
+
+/// If the screen has more than 256 colors
+pub fn gui_fb_true_color() -> bool {
+    FB.get().direct_bytes != 0
+}
+
 const GUI_MIN_WIDTH: i32 = 640;
 const GUI_MIN_HEIGHT: i32 = 480;
 
@@ -152,7 +181,7 @@ pub fn gui_fb_draw_wallpaper(rect: Rect) {
             let count = (rect.x + rect.width - x).min(256);
 
             unsafe {
-                gui_wallpaper_draw_row(pixels.as_mut_ptr(), x - c.x, y - c.y, count, Size { width: c.width, height: c.height });
+                gui_wallpaper_draw_row(pixels.as_mut_ptr(), x - c.x, y - c.y, count, Size { width: c.width, height: c.height }, direct_color());
                 gui_fb_draw_surface(x, y, &mut row, Rect::new(0, 0, count, 1), false);
             }
             x += count;
@@ -188,36 +217,78 @@ fn show(rect: Rect) {
     let rect = rect.clip(fb.screen);
     let lut = PIXELS.get();
     let (w, bytes) = (rect.width as usize, fb.direct_bytes as usize);
+    let c = wm_container();
+    let desktop = Size { width: c.width, height: c.height };
+
+    // Where the picture is on the screen now
+    let picture = PICTURE.get().map(|p| {
+        let r = unsafe { (*p.window).rect };
+        (p, Rect::new(r.x + p.x, r.y + p.y, p.width, p.height))
+    });
+
+    let mut values = [0u32; 256];
 
     for y in rect.y..rect.y + rect.height {
-        unsafe {
-            let src = fb.vram.pixels.add((y * fb.vram.pitch + rect.x) as usize);
-            let dst = fb.direct.pixels.add((y * fb.direct.pitch) as usize + rect.x as usize * bytes);
+        let src = unsafe { core::slice::from_raw_parts(fb.vram.pixels.add((y * fb.vram.pitch + rect.x) as usize), w) };
+        let mut sky: Option<super::wallpaper::SkyRow> = None;
 
-            match bytes {
-                2 => {
-                    let dst = dst as *mut u16;
+        // The pixel values of the row, through the table but for the
+        // indexes with all the colors
+        let mut x0 = 0;
 
-                    for i in 0..w {
-                        *dst.add(i) = lut[*src.add(i) as usize] as u16;
+        while x0 < w {
+            let n = (w - x0).min(values.len());
+
+            for i in 0..n {
+                let v = src[x0 + i];
+                let x = rect.x + (x0 + i) as i32;
+
+                values[i] = match v {
+                    TRUE_SKY => {
+                        let row = sky.get_or_insert_with(|| super::wallpaper::gui_wallpaper_sky_row(y - c.y, desktop));
+                        super::wallpaper::gui_wallpaper_sky_at(row, x - c.x, desktop)
                     }
-                }
-                3 => {
-                    for i in 0..w {
-                        let v = lut[*src.add(i) as usize];
-                        *dst.add(i * 3) = v as u8;
-                        *dst.add(i * 3 + 1) = (v >> 8) as u8;
-                        *dst.add(i * 3 + 2) = (v >> 16) as u8;
-                    }
-                }
-                _ => {
-                    let dst = dst as *mut u32;
+                    TRUE_PICTURE => match picture {
+                        Some((p, r)) if r.contains(Point { x, y }) => {
+                            let rgb = unsafe { *p.pixels.add(((y - r.y) * p.width + (x - r.x)) as usize) };
+                            crate::kernel::vga::pixel_value(rgb)
+                        }
+                        _ => lut[v as usize],
+                    },
+                    _ => lut[v as usize],
+                };
+            }
 
-                    for i in 0..w {
-                        *dst.add(i) = lut[*src.add(i) as usize];
+            unsafe {
+                let dst = fb.direct.pixels.add((y * fb.direct.pitch) as usize + (rect.x as usize + x0) * bytes);
+
+                match bytes {
+                    2 => {
+                        let dst = dst as *mut u16;
+
+                        for i in 0..n {
+                            *dst.add(i) = values[i] as u16;
+                        }
+                    }
+                    3 => {
+                        for i in 0..n {
+                            let v = values[i];
+                            *dst.add(i * 3) = v as u8;
+                            *dst.add(i * 3 + 1) = (v >> 8) as u8;
+                            *dst.add(i * 3 + 2) = (v >> 16) as u8;
+                        }
+                    }
+                    _ => {
+                        let dst = dst as *mut u32;
+
+                        for i in 0..n {
+                            *dst.add(i) = values[i];
+                        }
                     }
                 }
             }
+
+            x0 += n;
         }
     }
 }

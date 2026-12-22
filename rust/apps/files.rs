@@ -56,8 +56,8 @@ const DOUBLE_CLICK_MSECS: u32 = 500;
 
 /// Text files bigger than this aren't opened, Notepad holds less anyway
 const OPEN_MAX: u32 = 64 * 1024;
-/// Sound files are read whole too
-const WAV_MAX: u32 = 16 * 1024 * 1024;
+/// Sound files and pictures are read whole too
+const MEDIA_MAX: u32 = 16 * 1024 * 1024;
 
 struct State {
     win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 6>,
@@ -100,7 +100,7 @@ fn extension(name: &[u8]) -> Option<&'static [u8]> {
     let dot = name.iter().rposition(|&c| c == b'.')?;
     let ext = &name[dot + 1..];
 
-    [b"md".as_slice(), b"csv", b"sld", b"txt", b"wav"].into_iter().find(|e| ext.eq_ignore_ascii_case(e))
+    [b"md".as_slice(), b"csv", b"sld", b"txt", b"wav", b"bmp"].into_iter().find(|e| ext.eq_ignore_ascii_case(e))
 }
 
 /// Save text to a file, with CR LF line ends like DOS and Windows
@@ -463,9 +463,9 @@ fn go_up(a: &mut State) {
 fn open_file(e: &DirEntry) {
     let a = STATE.get();
     let name = e.name();
-    let wav = extension(name) == Some(b"wav");
+    let media = matches!(extension(name), Some(b"wav") | Some(b"bmp"));
 
-    if e.size > if wav { WAV_MAX } else { OPEN_MAX } {
+    if e.size > if media { MEDIA_MAX } else { OPEN_MAX } {
         unsafe { crate::status!(c"%s is too big to open", e.name.as_ptr()) };
         return;
     }
@@ -482,7 +482,9 @@ fn open_file(e: &DirEntry) {
 
     if !fat::read_file(a.vol as usize, e, data) {
         unsafe { crate::status!(c"Could not read %s", e.name.as_ptr()) };
-    } else if wav {
+    } else if media && extension(name) == Some(b"bmp") {
+        unsafe { super::pictures::open_bmp(name, data) };
+    } else if media {
         unsafe { super::player::open_wav(name, data) };
     } else if !looks_like_text(data) {
         unsafe { crate::status!(c"%s is not a text file", e.name.as_ptr()) };

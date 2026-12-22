@@ -29,6 +29,7 @@ pub use surface::*;
 pub use theme::{gui_theme_set, gui_theme_set_classic};
 pub use wallpaper::*;
 pub use widget::*;
+pub use fb::{gui_fb_set_picture, gui_fb_true_color, TRUE_PICTURE};
 pub use wm::{gui_wm_add_window, gui_wm_redraw_all, gui_wm_remove_window, gui_wm_render_window_region, gui_wm_top_window, wm_container};
 
 use crate::kernel::event::Event;
@@ -45,7 +46,7 @@ pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
 pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.9a";
+pub const VERSION: &CStr = c"R0.0.10a";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 
@@ -326,7 +327,7 @@ impl<const P: usize, const N: usize> AppWindow<P, N> {
     /// Set up a window of this size, centered, with the title bar and the
     /// close button as its first two widgets. The memory must be zeroed.
     pub fn init(&mut self, width: i32, height: i32, title: &'static CStr) {
-        debug_assert!((width * height) as usize == P);
+        crate::kassert!((width * height) as usize <= P);
 
         self.surface = Surface { size: Size { width, height }, pitch: width, pixels: self.pixels.as_mut_ptr() };
         self.window.surface = &mut self.surface;

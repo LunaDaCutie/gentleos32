@@ -2,6 +2,17 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.10a - 2026-12-22
+
+### Added
+
+- Pictures app: shows `.bmp` files opened in Files, made smaller to fit.
+  With 65536 colors or more with all their colors, with 256 colors
+  dithered
+- With 65536 colors or more, the sky of the wallpaper is a smooth
+  gradient. The screen draws these two with all its colors, the rest
+  keeps its 16
+
 ## R0.0.9a - 2026-12-22
 
 ### Added
