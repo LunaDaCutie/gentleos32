@@ -143,6 +143,7 @@ fn poll_one(h: &mut Hid, slot: usize) {
         Hc::Uhci(i) => super::uhci::int_poll(i, h.slot),
         Hc::Ohci(i) => super::ohci::int_poll(i, h.slot),
         Hc::Ehci(_) => None,
+        Hc::Xhci(i) => super::xhci::int_poll(i, h.slot),
     };
 
     if let Some(Ok(len)) = result {
@@ -203,6 +204,7 @@ pub fn detach(slot: usize) {
         Hc::Uhci(i) => super::uhci::int_remove(i, h.slot),
         Hc::Ohci(i) => super::ohci::int_remove(i, h.slot),
         Hc::Ehci(_) => {}
+        Hc::Xhci(i) => super::xhci::int_remove(i, h.slot),
     }
 }
 
@@ -227,6 +229,7 @@ pub fn attach(dev: Dev, iface: u8, kind: HidKind, ep: Ep) -> Option<usize> {
     let slot = match dev.hc {
         Hc::Uhci(i) if !buf.is_null() => super::uhci::int_add(i, &dev, ep.num, mps, buf),
         Hc::Ohci(i) if !buf.is_null() => super::ohci::int_add(i, &dev, ep.num, mps, buf),
+        Hc::Xhci(i) if !buf.is_null() => super::xhci::int_add(i, &dev, ep.num, mps, buf),
         _ => None,
     };
 

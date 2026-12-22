@@ -93,8 +93,10 @@ which works as the Save dialog.
 
 ## Files
 
-Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks and
-CompactFlash cards, and opens text files in Notepad. With disk writing
+Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks,
+CompactFlash cards and USB drives, and opens text files in Notepad. The
+floppy is A:, the hard disk GentleOS is installed on C:, and the other
+drives get letters from D:. With disk writing
 on in Settings, N makes a folder, F2 renames and Del deletes. The
 wallpaper and desktop logo are kept in GENTLEOS.INI on the first drive:
 A: when booted from the floppy, else C:.
@@ -116,14 +118,19 @@ qemu-system-i386 -fda gentleos32-disk.img -hda disk.img -boot a
 
 ## USB
 
-USB 1.1 (UHCI and OHCI) and USB 2.0 (EHCI) controllers, kept basic:
+USB 1.1 (UHCI and OHCI), USB 2.0 (EHCI) and USB 3 (xHCI) controllers,
+kept basic:
 
 - **Keyboards and mice** work like PS/2 ones, also when the BIOS has no
   USB legacy support
 - **Flash drives** formatted FAT12, FAT16 or FAT32 are drives in Files,
   after the hard disks, with 512-byte sectors
-- **Hubs** work too, except USB 1.1 devices on USB 2.0 hubs, which would
-  need split transactions
+- **Hubs** work too. On USB 1.1 and 2.0 controllers, USB 1.1 devices on
+  USB 2.0 hubs don't, as they would need split transactions; USB 3
+  controllers handle them. The USB 3 half of USB 3 hubs isn't used, so
+  devices behind them work at USB 2.0 speed
+- **USB 3** is what PCs from about 2011 on have, often as their only USB
+  controller, so their USB keyboards, mice and drives work too
 
 Devices can be plugged in and taken out while GentleOS runs: the status
 bar says what happened, and Files shows new drives. Close the files of a
@@ -185,7 +192,7 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.1% | 697.7 KB |
+| Rust | 89.1% | 701.0 KB |
 | Python | 4.7% | 36.6 KB |
 | Assembly | 2.6% | 20.6 KB |
 | C | 2.3% | 17.9 KB |
@@ -195,7 +202,7 @@ rustup target add i586-unknown-linux-gnu
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 783 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 787 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

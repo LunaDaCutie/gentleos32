@@ -3,9 +3,9 @@
 //
 // File: kernel/usb/mod.rs - USB: devices on the ports of the controllers
 //
-// Kept basic: the devices plugged right into the ports of UHCI and OHCI
-// (USB 1.1) and EHCI (USB 2.0) controllers, without hubs. Keyboards and
-// mice in their simple boot protocol, and flash drives, which become FAT
+// Kept basic: the devices on the ports of UHCI and OHCI (USB 1.1), EHCI
+// (USB 2.0) and xHCI (USB 3) controllers, and of hubs. Keyboards and mice
+// in their simple boot protocol, and flash drives, which become FAT
 // drives. The controllers are polled, without their interrupts: the
 // keyboards and mice on each timer tick, the drives while reading them.
 
@@ -14,6 +14,7 @@ pub mod hid;
 pub mod ohci;
 pub mod storage;
 pub mod uhci;
+pub mod xhci;
 
 use hid::HidKind;
 
@@ -21,11 +22,12 @@ use super::pci;
 use super::timer::krn_timer_get_msecs;
 use crate::krn_print;
 use crate::os::AppState;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub const SPEED_LOW: u8 = 0;
 pub const SPEED_FULL: u8 = 1;
 pub const SPEED_HIGH: u8 = 2;
+pub const SPEED_SUPER: u8 = 3;
 
 /// The biggest transfer at a time, a page
 pub const XFER_MAX: usize = 4096;
@@ -35,12 +37,15 @@ pub enum Hc {
     Uhci(usize),
     Ohci(usize),
     Ehci(usize),
+    Xhci(usize),
 }
 
 #[derive(Clone, Copy)]
 pub struct Dev {
     pub hc: Hc,
     pub addr: u8,
+    /// Its slot on an xHCI controller, which gives the addresses itself
+    pub slot: u8,
     pub speed: u8,
     pub mps0: u16,
 }
@@ -53,27 +58,29 @@ pub struct Ep {
     pub toggle: bool,
 }
 
-/// Memory for the controllers, which must not move and is never freed
+/// Memory for the controllers, which must not move and is never freed.
+/// From the heap, as the kernel must fit below 640 KB.
 const ARENA_SIZE: usize = 96 * 1024;
 
-#[repr(C, align(4096))]
-struct Arena([u8; ARENA_SIZE]);
-
-static mut ARENA: Arena = Arena([0; ARENA_SIZE]);
+static ARENA: AtomicUsize = AtomicUsize::new(0);
+/// Set after boot: the drives found while booting are added by fat_init,
+/// after the floppy and the hard disks
+static STARTED: AtomicBool = AtomicBool::new(false);
 static ARENA_USED: AtomicUsize = AtomicUsize::new(0);
 
 /// Zeroed memory for DMA, aligned, at a physical address (no paging)
 pub fn dma_alloc(size: usize, align: usize) -> *mut u8 {
     let used = ARENA_USED.load(Ordering::SeqCst);
     let start = (used + align - 1) & !(align - 1);
+    let arena = ARENA.load(Ordering::SeqCst);
 
-    if start + size > ARENA_SIZE {
+    if arena == 0 || start + size > ARENA_SIZE {
         krn_print!("USB: out of DMA memory\n");
         return core::ptr::null_mut();
     }
 
     ARENA_USED.store(start + size, Ordering::SeqCst);
-    unsafe { core::ptr::addr_of_mut!(ARENA.0).cast::<u8>().add(start) }
+    (arena + start) as *mut u8
 }
 
 pub fn rd(p: *const u32) -> u32 {
@@ -151,6 +158,7 @@ pub fn control(dev: &Dev, rtype: u8, req: u8, value: u16, index: u16, data: &mut
         Hc::Uhci(i) => uhci::control(i, dev, b.setup, b.data, len, input),
         Hc::Ohci(i) => ohci::control(i, dev, b.setup, b.data, len, input),
         Hc::Ehci(i) => ehci::control(i, dev, b.setup, b.data, len, input),
+        Hc::Xhci(i) => xhci::control(i, dev, b.setup, b.data, len, input),
     }?;
 
     if input {
@@ -173,6 +181,7 @@ pub fn bulk(dev: &Dev, ep: &mut Ep, input: bool, data: &mut [u8]) -> Result<usiz
         Hc::Uhci(i) => uhci::bulk(i, dev, ep, input, b.data, len),
         Hc::Ohci(i) => ohci::bulk(i, dev, ep, input, b.data, len),
         Hc::Ehci(i) => ehci::bulk(i, dev, ep, input, b.data, len),
+        Hc::Xhci(i) => xhci::bulk(i, dev, ep, input, b.data, len),
     }?;
 
     if input {
@@ -259,6 +268,10 @@ fn detach(index: usize) {
         _ => {}
     }
 
+    if let Hc::Xhci(i) = node.dev.hc {
+        xhci::disable(i, node.dev.slot);
+    }
+
     let t = TREE.get();
     t.addrs[node.dev.addr as usize] = false;
     t.nodes[index] = None;
@@ -274,34 +287,70 @@ fn add_node(node: Node) -> Option<usize> {
 
 /// Set up a device found on a port, after its reset
 fn attach(hc: Hc, parent: usize, port: usize, speed: u8) {
-    let mut dev = Dev { hc, addr: 0, speed, mps0: if speed == SPEED_HIGH { 64 } else { 8 } };
+    let mps0 = match speed {
+        SPEED_HIGH => 64,
+        SPEED_SUPER => 512,
+        _ => 8,
+    };
+
+    let mut dev = Dev { hc, addr: 0, slot: 0, speed, mps0 };
     let mut d = [0u8; 18];
+
+    // xHCI gives the address itself, to a slot for the device
+    if let Hc::Xhci(i) = hc {
+        let hub = if parent == ROOT { None } else { TREE.get().nodes[parent].map(|n| n.dev.slot) };
+
+        let Some(slot) = xhci::address(i, hub, port, speed, mps0) else {
+            krn_print!("USB: could not give a device an address\n");
+            return;
+        };
+
+        dev.slot = slot;
+    }
+
+    let forget = |dev: &Dev| {
+        if let Hc::Xhci(i) = dev.hc {
+            xhci::disable(i, dev.slot);
+        }
+    };
 
     // The first 8 bytes of the device descriptor tell the packet size
     if control(&dev, 0x80, 6, 0x0100, 0, &mut d[..8]).is_err() {
         krn_print!("USB: a device does not answer\n");
+        forget(&dev);
         return;
     }
 
-    dev.mps0 = (d[7] as u16).max(8);
+    dev.mps0 = if speed == SPEED_SUPER { 1 << d[7].min(9) } else { (d[7] as u16).max(8) };
+
+    if let Hc::Xhci(i) = hc {
+        if dev.mps0 != mps0 {
+            xhci::set_mps0(i, dev.slot, dev.mps0);
+        }
+    }
 
     let t = TREE.get();
     let Some(addr) = (1..128).find(|&a| !t.addrs[a]) else {
+        forget(&dev);
         return;
     };
 
-    if control(&dev, 0x00, 5, addr as u16, 0, &mut []).is_err() {
-        krn_print!("USB: could not give a device an address\n");
-        return;
+    if !matches!(hc, Hc::Xhci(_)) {
+        if control(&dev, 0x00, 5, addr as u16, 0, &mut []).is_err() {
+            krn_print!("USB: could not give a device an address\n");
+            return;
+        }
+
+        sleep(10);
     }
 
     t.addrs[addr] = true;
     dev.addr = addr as u8;
-    sleep(10);
 
     // From here on, the device is kept until taken out, known or not
     let Some(index) = add_node(Node { dev, parent, port, kind: Kind::Other }) else {
         t.addrs[addr] = false;
+        forget(&dev);
         return;
     };
 
@@ -330,6 +379,7 @@ fn configure(dev: &Dev, d: &mut [u8; 18], index: usize) -> Option<Kind> {
     let mut ep_in: Option<Ep> = None;
     let mut ep_out: Option<Ep> = None;
     let mut ep_int: Option<Ep> = None;
+    let mut interval = 0;
 
     while at + 2 <= total && cfg[at] >= 2 {
         let len = cfg[at] as usize;
@@ -353,7 +403,10 @@ fn configure(dev: &Dev, d: &mut [u8; 18], index: usize) -> Option<Kind> {
             match (cfg[at + 3] & 3, input) {
                 (2, true) => ep_in = ep_in.or(Some(ep)),
                 (2, false) => ep_out = ep_out.or(Some(ep)),
-                (3, true) => ep_int = ep_int.or(Some(ep)),
+                (3, true) if ep_int.is_none() => {
+                    ep_int = Some(ep);
+                    interval = cfg[at + 6];
+                }
                 _ => {}
             }
         }
@@ -365,6 +418,24 @@ fn configure(dev: &Dev, d: &mut [u8; 18], index: usize) -> Option<Kind> {
         krn_print!("USB: device %04x:%04x is not supported\n", le16(d, 8) as u32, le16(d, 10) as u32);
         return None;
     };
+
+    // xHCI needs to know the endpoints first
+    if let Hc::Xhci(i) = dev.hc {
+        let mut eps = [(0, false, 0, 0, 0); 3];
+        let mut n = 0;
+
+        for (ep, input, kind) in [(ep_in, true, 2), (ep_out, false, 2), (ep_int, true, 3)] {
+            if let Some(ep) = ep {
+                eps[n] = (ep.num, input, kind, ep.mps, interval);
+                n += 1;
+            }
+        }
+
+        if !xhci::add_endpoints(i, dev.slot, &eps[..n]) {
+            krn_print!("USB: could not set up the endpoints of a device\n");
+            return None;
+        }
+    }
 
     if control(dev, 0x00, 9, config_value as u16, 0, &mut []).is_err() {
         krn_print!("USB: could not configure a device\n");
@@ -381,7 +452,11 @@ fn configure(dev: &Dev, d: &mut [u8; 18], index: usize) -> Option<Kind> {
         }
         (8, _, Some(i), Some(o)) => {
             let n = storage::attach(*dev, i, o)?;
-            crate::base::fat::add_disk(crate::base::fat::USB + n);
+
+            if STARTED.load(Ordering::SeqCst) {
+                crate::base::fat::add_disk(crate::base::fat::USB + n);
+            }
+
             TREE.get().drives_changed = true;
             news(c"USB drive plugged in");
             Some(Kind::Storage(n))
@@ -403,6 +478,10 @@ fn attach_hub(hub: Dev, index: usize, ep: Option<Ep>) -> Option<Kind> {
 
     let ports = desc[2].min(15);
     krn_print!("USB: hub with %u ports\n", ports as u32);
+
+    if let Hc::Xhci(i) = hub.hc {
+        xhci::set_hub(i, hub.slot, ports, (desc[3] >> 5) & 3);
+    }
 
     for port in 1..=ports as u16 {
         let _ = control(&hub, 0x23, 3, 8, port, &mut []); // Power
@@ -468,7 +547,8 @@ fn check_hub(index: usize, changed: usize) {
         let speed = if st[1] & 2 != 0 { SPEED_LOW } else if st[1] & 4 != 0 { SPEED_HIGH } else { SPEED_FULL };
         krn_print!("USB: hub port %u, %s speed device\n", port as u32, speed_name(speed));
 
-        if hub.speed == SPEED_HIGH && speed != SPEED_HIGH {
+        // xHCI talks to them through the hub, the others not yet
+        if hub.speed == SPEED_HIGH && speed != SPEED_HIGH && !matches!(hub.hc, Hc::Xhci(_)) {
             krn_print!("USB: USB 1.1 devices on USB 2.0 hubs are not supported yet\n");
             news(c"USB 1.1 devices on USB 2.0 hubs not supported");
             continue;
@@ -482,7 +562,8 @@ fn speed_name(speed: u8) -> *const u8 {
     match speed {
         SPEED_LOW => c"low".as_ptr() as *const u8,
         SPEED_FULL => c"full".as_ptr() as *const u8,
-        _ => c"high".as_ptr() as *const u8,
+        SPEED_HIGH => c"high".as_ptr() as *const u8,
+        _ => c"super".as_ptr() as *const u8,
     }
 }
 
@@ -491,9 +572,15 @@ pub fn log_port(name: &core::ffi::CStr, port: usize, speed: u8) {
 }
 
 /// What changed on the ports of the controllers: devices plugged in get
-/// set up, those taken out forgotten. EHCI first, which hands the USB 1.1
-/// devices to the UHCI or OHCI controllers next to it.
+/// set up, those taken out forgotten. EHCI before UHCI and OHCI, as it
+/// hands them the USB 1.1 devices.
 fn check_ports(all: bool) {
+    for i in 0..xhci::count() {
+        for p in 0..xhci::ports(i) {
+            port_event(Hc::Xhci(i), p, xhci::check_port(i, p, all));
+        }
+    }
+
     for i in 0..ehci::count() {
         for p in 0..ehci::ports(i) {
             port_event(Hc::Ehci(i), p, ehci::check_port(i, p, all));
@@ -545,6 +632,7 @@ fn port_event(hc: Hc, port: usize, event: Option<Option<u8>>) {
             Hc::Uhci(_) => c"UHCI",
             Hc::Ohci(_) => c"OHCI",
             Hc::Ehci(_) => c"EHCI",
+            Hc::Xhci(_) => c"xHCI",
         };
 
         log_port(name, port, speed);
@@ -554,6 +642,15 @@ fn port_event(hc: Hc, port: usize, event: Option<Option<u8>>) {
 
 /// Find the controllers, then the devices on their ports
 pub fn krn_usb_init() {
+    let p = unsafe { crate::base::heap::heap_alloc(ARENA_SIZE + 4096, c"USB".as_ptr() as *const u8, 0) };
+
+    if p.is_null() {
+        krn_print!("USB: out of memory\n");
+        return;
+    }
+
+    ARENA.store((p as usize + 4095) & !4095, Ordering::SeqCst);
+
     let b = BUFFERS.get();
     b.setup = dma_alloc(16, 16);
     b.data = dma_alloc(XFER_MAX, 4096);
@@ -562,7 +659,8 @@ pub fn krn_usb_init() {
         return;
     }
 
-    for kind in [0x20u8, 0x00, 0x10] {
+    // xHCI first, which takes the ports some chipsets share with EHCI
+    for kind in [0x30u8, 0x20, 0x00, 0x10] {
         pci::for_each(|d| {
             let (class, sub, prog_if) = d.class();
 
@@ -571,6 +669,7 @@ pub fn krn_usb_init() {
             }
 
             match kind {
+                0x30 => xhci::init(d),
                 0x20 => ehci::init(d),
                 0x00 => uhci::init(d),
                 _ => ohci::init(d),
@@ -579,6 +678,7 @@ pub fn krn_usb_init() {
     }
 
     check_ports(true);
+    STARTED.store(true, Ordering::SeqCst);
     TREE.get().news = None;
     TREE.get().drives_changed = false;
 }

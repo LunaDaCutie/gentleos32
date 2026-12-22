@@ -2,6 +2,26 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.8a - 2026-12-22
+
+### Added
+
+- USB 3 (xHCI) driver: keyboards, mice, drives and hubs on the USB 3
+  controllers of newer PCs, which often have no other. Drives work at USB
+  3 speed, and USB 1.1 devices behind USB 2.0 hubs work on them too.
+  Intel chipsets which share their ports with EHCI give them all to xHCI
+
+### Changed
+
+- C: is kept for the hard disk GentleOS is installed on, and USB drives
+  get letters from D:, also when there's no hard disk
+- The USB controllers' memory comes from the heap, so the kernel has room
+  to grow below 640 KB
+
+### Fixed
+
+- A USB drive plugged in at boot showed up twice in Files
+
 ## R0.0.7a - 2026-12-22
 
 ### Added

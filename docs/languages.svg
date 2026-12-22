@@ -2,13 +2,13 @@
 <style>text { font: 13px sans-serif; fill: #57606a; }</style>
 <clipPath id="round"><rect y="8" width="640" height="10" rx="5"/></clipPath>
 <g clip-path="url(#round)">
-<rect x="0.00" y="8" width="569.97" height="10" fill="#dea584"/>
-<rect x="569.97" y="8" width="29.94" height="10" fill="#3572a5"/>
-<rect x="599.91" y="8" width="16.79" height="10" fill="#6e4c13"/>
-<rect x="616.70" y="8" width="14.64" height="10" fill="#555555"/>
-<rect x="631.35" y="8" width="3.91" height="10" fill="#427819"/>
-<rect x="635.26" y="8" width="2.99" height="10" fill="#e34c26"/>
-<rect x="638.25" y="8" width="1.49" height="10" fill="#0298c3"/>
+<rect x="0.00" y="8" width="570.27" height="10" fill="#dea584"/>
+<rect x="570.27" y="8" width="29.81" height="10" fill="#3572a5"/>
+<rect x="600.08" y="8" width="16.72" height="10" fill="#6e4c13"/>
+<rect x="616.80" y="8" width="14.58" height="10" fill="#555555"/>
+<rect x="631.38" y="8" width="3.89" height="10" fill="#427819"/>
+<rect x="635.28" y="8" width="2.98" height="10" fill="#e34c26"/>
+<rect x="638.26" y="8" width="1.48" height="10" fill="#0298c3"/>
 <rect x="639.74" y="8" width="0.15" height="10" fill="#89e051"/>
 <rect x="639.89" y="8" width="0.11" height="10" fill="#384d54"/>
 </g>

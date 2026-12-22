@@ -5,8 +5,9 @@
 //
 // Finds the FAT volumes on the ATA disks: the partitions of a disk with an
 // MBR, or a disk formatted as one volume, like a CompactFlash card or a
-// "superfloppy". They get drive letters from C:, and the floppy is A:. Directories are read with
-// their long names (LFN), and files whole into memory.
+// "superfloppy". The floppy is A:, the hard disk C:, the others from D:.
+// Directories are read with their long names (LFN), and files whole into
+// memory.
 //
 // Files can be written whole too, in place of an old one or as a new one,
 // once writing is turned on in Settings: it's off at boot, to keep the
@@ -226,10 +227,17 @@ fn add_volume(v: Volume) {
         return;
     };
 
-    // The floppy is A:, the others get the first letter free from C:
+    // The floppy is A:, the first volume of the hard disks C: (where
+    // GentleOS is installed), the others the first letter free from D:
     let used = |l: u8| vols.list[..vols.count].iter().any(|x| x.disk != GONE && x.letter == l);
     let mut v = v;
-    v.letter = if v.disk == FLOPPY { b'A' } else { (b'C'..=b'Z').find(|&l| !used(l)).unwrap_or(b'Z') };
+    v.letter = if v.disk == FLOPPY {
+        b'A'
+    } else if v.disk < USB && !used(b'C') {
+        b'C'
+    } else {
+        (b'D'..=b'Z').find(|&l| !used(l)).unwrap_or(b'Z')
+    };
 
     vols.list[slot] = v;
     vols.free_hint[slot] = 0;
