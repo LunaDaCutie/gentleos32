@@ -46,7 +46,7 @@ pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
 pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.10a";
+pub const VERSION: &CStr = c"R0.0.11a";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 
@@ -178,6 +178,8 @@ pub struct Window {
     pub on_tick: WindowFn,
     pub on_active_change: WindowFn,
     pub on_close: WindowFn,
+    /// The mouse wheel turned over the window, by steps, more than 0 toward the user
+    pub on_wheel: Option<unsafe extern "C" fn(*mut Window, i32)>,
 }
 
 #[repr(C)]

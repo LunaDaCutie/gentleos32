@@ -413,6 +413,16 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     update(a);
 }
 
+/// The wheel moves like the arrow keys
+unsafe extern "C" fn on_wheel(window: *mut Window, steps: i32) {
+    let (up, down) = (code::UP, code::DOWN);
+    let key = if steps < 0 { up } else { down };
+
+    for _ in 0..steps.unsigned_abs().min(10) * 3 {
+        on_key_down(window, Event::key(crate::kernel::event::EVENT_KEY_DOWN, key, 0));
+    }
+}
+
 unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let a = STATE.get();
     let mods = event.key_mods();
@@ -531,6 +541,7 @@ unsafe extern "C" fn init_app() -> i32 {
     a.win.window.draw = Some(draw_window);
     a.win.window.on_close = Some(close_window);
     a.win.window.on_key_down = Some(on_key_down);
+    a.win.window.on_wheel = Some(on_wheel);
     a.win.window.on_active_change = Some(on_active_change);
 
     app_write.get().main_window = a.win.win();

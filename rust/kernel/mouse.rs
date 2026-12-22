@@ -53,9 +53,17 @@ pub extern "C" fn krn_mouse_handle_rel_packet(dx: i32, dy: i32, btn_left: i32, b
     krn_mouse_handle_abs_packet(m.x + dx, m.y - dy, btn_left, btn_right);
 }
 
+/// The wheel turned, by steps, more than 0 toward the user
+pub fn krn_mouse_handle_wheel(steps: i32) {
+    if steps != 0 {
+        krn_event_ipush(Event::wheel(steps));
+    }
+}
+
 struct Packet {
     cycle: usize,
-    p: [u8; 3],
+    size: usize,
+    p: [u8; 4],
 }
 
 impl Packet {
@@ -64,7 +72,7 @@ impl Packet {
         self.p[self.cycle] = data;
         self.cycle += 1;
 
-        if self.cycle < 3 {
+        if self.cycle < self.size {
             return false;
         }
 
@@ -73,8 +81,13 @@ impl Packet {
     }
 }
 
-static UART_PACKET: AppState<Packet> = AppState::new(Packet { cycle: 0, p: [0; 3] });
-static PS2_PACKET: AppState<Packet> = AppState::new(Packet { cycle: 0, p: [0; 3] });
+static UART_PACKET: AppState<Packet> = AppState::new(Packet { cycle: 0, size: 3, p: [0; 4] });
+static PS2_PACKET: AppState<Packet> = AppState::new(Packet { cycle: 0, size: 3, p: [0; 4] });
+
+/// A PS/2 mouse with a wheel sends packets of 4 bytes
+pub fn krn_mouse_set_ps2_wheel() {
+    PS2_PACKET.get().size = 4;
+}
 
 #[no_mangle]
 pub extern "C" fn krn_mouse_handle_uart_data(data: u8) {
@@ -122,6 +135,10 @@ pub extern "C" fn krn_mouse_handle_ps2_data(data: u8) {
     let dy = p[2] as i32 - if p[0] & 0x20 != 0 { 256 } else { 0 };
 
     krn_mouse_handle_rel_packet(dx, dy, (p[0] & 0x01) as i32, (p[0] & 0x02 != 0) as i32);
+
+    if pk.size == 4 {
+        krn_mouse_handle_wheel(((p[3] << 4) as i8 >> 4) as i32);
+    }
 }
 
 #[no_mangle]

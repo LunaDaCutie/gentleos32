@@ -16,7 +16,7 @@ const STRIDE_X: i32 = BUTTON_WIDTH + BUTTON_SPACING;
 const STRIDE_Y: i32 = BUTTON_HEIGHT + BUTTON_SPACING;
 
 const GRID_COLS: i32 = 6;
-const GRID_ROWS: i32 = 5;
+const GRID_ROWS: i32 = 6;
 const CELLS: usize = (GRID_COLS * GRID_ROWS) as usize;
 const GRID_X: i32 = 1 + MARGIN;
 const GRID_Y: i32 = TITLE_BAR_HEIGHT + MARGIN;

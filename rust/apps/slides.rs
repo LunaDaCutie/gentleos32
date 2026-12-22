@@ -10,8 +10,8 @@
 //   - A point
 //   - Another point
 //
-// or, with a name ending in .odp, as an OpenDocument presentation, which
-// LibreOffice Impress and PowerPoint open.
+// or, with a name ending in .odp, as an OpenDocument presentation for
+// LibreOffice Impress, or in .pptx, as a PowerPoint presentation.
 
 use super::files::{self, SaveFor};
 use crate::base::fat;
@@ -327,12 +327,32 @@ fn load_sld(a: &mut State, data: &[u8]) {
     }
 }
 
-// Files: .odp, a ZIP file of XML files, stored without compression
+// Files: .odp and .pptx, ZIP files of XML files, stored without compression
+
+const ZIP_FILES: usize = 2 * SLIDES_MAX + 12;
+
+#[derive(Clone, Copy)]
+struct ZipName {
+    buf: [u8; 64],
+    len: usize,
+}
+
+impl ZipName {
+    fn new(s: &[u8]) -> ZipName {
+        let mut n = ZipName { buf: [0; 64], len: s.len().min(64) };
+        n.buf[..n.len].copy_from_slice(&s[..n.len]);
+        n
+    }
+
+    fn get(&self) -> &[u8] {
+        &self.buf[..self.len]
+    }
+}
 
 struct Zip<'a> {
     buf: &'a mut [u8],
     len: usize,
-    files: [(&'static [u8], usize, u32, u32); 3], // Name, header offset, CRC, size
+    files: [(ZipName, usize, u32, u32); ZIP_FILES], // Name, header offset, CRC, size
     count: usize,
     start: usize,
     full: bool,
@@ -353,6 +373,10 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 impl Zip<'_> {
+    fn new(buf: &mut [u8]) -> Zip<'_> {
+        Zip { buf, len: 0, files: [(ZipName::new(b""), 0, 0, 0); ZIP_FILES], count: 0, start: 0, full: false }
+    }
+
     fn put(&mut self, s: &[u8]) {
         if self.len + s.len() > self.buf.len() {
             self.full = true;
@@ -371,7 +395,8 @@ impl Zip<'_> {
         self.put(&v.to_le_bytes());
     }
 
-    /// Text in XML, with & < > and " written as entities
+    /// Text in XML, with & < > and " written as entities, and other than
+    /// plain ASCII as ?
     fn put_xml(&mut self, s: &[u8]) {
         for &c in s {
             match c {
@@ -379,13 +404,21 @@ impl Zip<'_> {
                 b'<' => self.put(b"&lt;"),
                 b'>' => self.put(b"&gt;"),
                 b'"' => self.put(b"&quot;"),
-                _ => self.put(&[c]),
+                b' '..=b'~' => self.put(&[c]),
+                _ => self.put(b"?"),
             }
         }
     }
 
-    fn begin(&mut self, name: &'static [u8]) {
-        self.files[self.count] = (name, self.len, 0, 0);
+    fn begin(&mut self, name: &[u8]) {
+        if self.count == ZIP_FILES {
+            self.full = true;
+            return;
+        }
+
+        let name = ZipName::new(name);
+        let name = name.get();
+        self.files[self.count] = (ZipName::new(name), self.len, 0, 0);
         self.put32(0x0403_4b50);
         self.put16(20); // Version needed, 2.0
         self.put16(0); // Flags
@@ -406,6 +439,7 @@ impl Zip<'_> {
             return;
         }
 
+
         let (_, at, _, _) = self.files[self.count];
         let size = (self.len - self.start) as u32;
         let crc = crc32(&self.buf[self.start..self.len]);
@@ -424,6 +458,7 @@ impl Zip<'_> {
 
         for i in 0..self.count {
             let (name, at, crc, size) = self.files[i];
+            let name = name.get();
 
             self.put32(0x0201_4b50);
             self.put16(20); // Made by
@@ -481,7 +516,7 @@ const ODP_TAIL: &[u8] = b"</office:presentation>\n</office:body>\n</office:docum
 
 /// The deck as an .odp file in out, return its size, 0 if it didn't fit
 fn to_odp(a: &State, out: &mut [u8]) -> usize {
-    let mut z = Zip { buf: out, len: 0, files: [(b"", 0, 0, 0); 3], count: 0, start: 0, full: false };
+    let mut z = Zip::new(out);
 
     // The type goes first and stored, so it can be read at a known place
     z.begin(b"mimetype");
@@ -528,12 +563,220 @@ fn to_odp(a: &State, out: &mut [u8]) -> usize {
     if z.full { 0 } else { z.len }
 }
 
+// PowerPoint: a package of XML parts which point to each other. Each
+// slide has two text boxes, a title and the points, on a 16:9 page.
+
+const PPTX_NS: &[u8] = b"xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" \
+xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"";
+
+const XML_DECL: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+const RELS_HEAD: &[u8] = b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
+const REL_TYPE: &[u8] = b"http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+const PPTX_TYPE: &[u8] = b"application/vnd.openxmlformats-officedocument.";
+
+const SP_TREE_HEAD: &[u8] = b"<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>";
+
+const PPTX_THEME: &[u8] = b"<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"GentleOS\"><a:themeElements>\
+<a:clrScheme name=\"GentleOS\">\
+<a:dk1><a:srgbClr val=\"000000\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1>\
+<a:dk2><a:srgbClr val=\"1A2658\"/></a:dk2><a:lt2><a:srgbClr val=\"E8ECF8\"/></a:lt2>\
+<a:accent1><a:srgbClr val=\"5B86FF\"/></a:accent1><a:accent2><a:srgbClr val=\"2D3F85\"/></a:accent2>\
+<a:accent3><a:srgbClr val=\"5068B8\"/></a:accent3><a:accent4><a:srgbClr val=\"98A2C4\"/></a:accent4>\
+<a:accent5><a:srgbClr val=\"27336A\"/></a:accent5><a:accent6><a:srgbClr val=\"454E7C\"/></a:accent6>\
+<a:hlink><a:srgbClr val=\"5B86FF\"/></a:hlink><a:folHlink><a:srgbClr val=\"5068B8\"/></a:folHlink>\
+</a:clrScheme>\
+<a:fontScheme name=\"GentleOS\">\
+<a:majorFont><a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont>\
+<a:minorFont><a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont>\
+</a:fontScheme>\
+<a:fmtScheme name=\"GentleOS\">\
+<a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst>\
+<a:lnStyleLst><a:ln w=\"9525\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln><a:ln w=\"19050\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln><a:ln w=\"28575\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst>\
+<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>\
+<a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst>\
+</a:fmtScheme></a:themeElements></a:theme>\n";
+
+impl Zip<'_> {
+    fn rel(&mut self, id: usize, kind: &[u8], target: &[u8]) {
+        self.put(b"<Relationship Id=\"rId");
+        self.put(text!(8, "{}", id).as_bytes());
+        self.put(b"\" Type=\"");
+        self.put(REL_TYPE);
+        self.put(kind);
+        self.put(b"\" Target=\"");
+        self.put(target);
+        self.put(b"\"/>");
+    }
+
+    fn content_type(&mut self, part: &[u8], kind: &[u8]) {
+        self.put(b"<Override PartName=\"");
+        self.put(part);
+        self.put(b"\" ContentType=\"");
+        self.put(PPTX_TYPE);
+        self.put(kind);
+        self.put(b"+xml\"/>");
+    }
+
+    /// A text box: where and how big, in EMU (914400 an inch)
+    fn text_box(&mut self, id: usize, name: &[u8], y: u32, height: u32) {
+        self.put(b"<p:sp><p:nvSpPr><p:cNvPr id=\"");
+        self.put(text!(8, "{}", id).as_bytes());
+        self.put(b"\" name=\"");
+        self.put(name);
+        self.put(b"\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"");
+        self.put(text!(12, "{}", y).as_bytes());
+        self.put(b"\"/><a:ext cx=\"8229600\" cy=\"");
+        self.put(text!(12, "{}", height).as_bytes());
+        self.put(b"\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\"/><a:lstStyle/>");
+    }
+}
+
+/// The deck as a .pptx file in out, return its size, 0 if it didn't fit
+fn to_pptx(a: &State, out: &mut [u8]) -> usize {
+    let mut z = Zip::new(out);
+    let n = a.count;
+
+    z.begin(b"[Content_Types].xml");
+    z.put(XML_DECL);
+    z.put(b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
+<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
+<Default Extension=\"xml\" ContentType=\"application/xml\"/>");
+    z.content_type(b"/ppt/presentation.xml", b"presentationml.presentation.main");
+    z.content_type(b"/ppt/slideMasters/slideMaster1.xml", b"presentationml.slideMaster");
+    z.content_type(b"/ppt/slideLayouts/slideLayout1.xml", b"presentationml.slideLayout");
+    z.content_type(b"/ppt/theme/theme1.xml", b"theme");
+
+    for i in 1..=n {
+        z.content_type(text!(32, "/ppt/slides/slide{}.xml", i).as_bytes(), b"presentationml.slide");
+    }
+
+    z.put(b"</Types>\n");
+    z.end();
+
+    z.begin(b"_rels/.rels");
+    z.put(XML_DECL);
+    z.put(RELS_HEAD);
+    z.rel(1, b"officeDocument", b"ppt/presentation.xml");
+    z.put(b"</Relationships>\n");
+    z.end();
+
+    // The presentation: its master, then the slides from rId3
+    z.begin(b"ppt/presentation.xml");
+    z.put(XML_DECL);
+    z.put(b"<p:presentation ");
+    z.put(PPTX_NS);
+    z.put(b"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>");
+
+    for i in 0..n {
+        z.put(text!(48, "<p:sldId id=\"{}\" r:id=\"rId{}\"/>", 256 + i, 3 + i).as_bytes());
+    }
+
+    z.put(b"</p:sldIdLst><p:sldSz cx=\"9144000\" cy=\"5143500\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>\n");
+    z.end();
+
+    z.begin(b"ppt/_rels/presentation.xml.rels");
+    z.put(XML_DECL);
+    z.put(RELS_HEAD);
+    z.rel(1, b"slideMaster", b"slideMasters/slideMaster1.xml");
+    z.rel(2, b"theme", b"theme/theme1.xml");
+
+    for i in 1..=n {
+        z.rel(2 + i, b"slide", text!(24, "slides/slide{}.xml", i).as_bytes());
+    }
+
+    z.put(b"</Relationships>\n");
+    z.end();
+
+    z.begin(b"ppt/slideMasters/slideMaster1.xml");
+    z.put(XML_DECL);
+    z.put(b"<p:sldMaster ");
+    z.put(PPTX_NS);
+    z.put(b">");
+    z.put(SP_TREE_HEAD);
+    z.put(b"</p:spTree></p:cSld><p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" \
+accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>\
+<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst></p:sldMaster>\n");
+    z.end();
+
+    z.begin(b"ppt/slideMasters/_rels/slideMaster1.xml.rels");
+    z.put(XML_DECL);
+    z.put(RELS_HEAD);
+    z.rel(1, b"slideLayout", b"../slideLayouts/slideLayout1.xml");
+    z.rel(2, b"theme", b"../theme/theme1.xml");
+    z.put(b"</Relationships>\n");
+    z.end();
+
+    z.begin(b"ppt/slideLayouts/slideLayout1.xml");
+    z.put(XML_DECL);
+    z.put(b"<p:sldLayout ");
+    z.put(PPTX_NS);
+    z.put(b" type=\"blank\" preserve=\"1\">");
+    z.put(SP_TREE_HEAD);
+    z.put(b"</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>\n");
+    z.end();
+
+    z.begin(b"ppt/slideLayouts/_rels/slideLayout1.xml.rels");
+    z.put(XML_DECL);
+    z.put(RELS_HEAD);
+    z.rel(1, b"slideMaster", b"../slideMasters/slideMaster1.xml");
+    z.put(b"</Relationships>\n");
+    z.end();
+
+    z.begin(b"ppt/theme/theme1.xml");
+    z.put(XML_DECL);
+    z.put(PPTX_THEME);
+    z.end();
+
+    for (i, s) in a.slides[..n].iter().enumerate() {
+        z.begin(text!(32, "ppt/slides/slide{}.xml", i + 1).as_bytes());
+        z.put(XML_DECL);
+        z.put(b"<p:sld ");
+        z.put(PPTX_NS);
+        z.put(b">");
+        z.put(SP_TREE_HEAD);
+
+        z.text_box(2, b"Title", 300000, 900000);
+        z.put(b"<a:p><a:r><a:rPr lang=\"en-US\" sz=\"3600\" b=\"1\"/><a:t>");
+        z.put_xml(s.field(0));
+        z.put(b"</a:t></a:r></a:p></p:txBody></p:sp>");
+
+        z.text_box(3, b"Points", 1400000, 3400000);
+
+        for f in 1..=s.point_count().max(1) {
+            if s.point_count() == 0 {
+                z.put(b"<a:p><a:endParaRPr lang=\"en-US\"/></a:p>");
+                break;
+            }
+
+            z.put(b"<a:p><a:pPr marL=\"342900\" indent=\"-342900\"><a:buFont typeface=\"Arial\"/><a:buChar char=\"\xe2\x80\xa2\"/></a:pPr>\
+<a:r><a:rPr lang=\"en-US\" sz=\"2400\"/><a:t>");
+            z.put_xml(s.field(f));
+            z.put(b"</a:t></a:r></a:p>");
+        }
+
+        z.put(b"</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>\n");
+        z.end();
+
+        z.begin(text!(40, "ppt/slides/_rels/slide{}.xml.rels", i + 1).as_bytes());
+        z.put(XML_DECL);
+        z.put(RELS_HEAD);
+        z.rel(1, b"slideLayout", b"../slideLayouts/slideLayout1.xml");
+        z.put(b"</Relationships>\n");
+        z.end();
+    }
+
+    z.finish();
+
+    if z.full { 0 } else { z.len }
+}
+
 fn ends_with_ignore_case(s: &[u8], end: &[u8]) -> bool {
     s.len() >= end.len() && s[s.len() - end.len()..].eq_ignore_ascii_case(end)
 }
 
 fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
-    let size = 96 * 1024;
+    let size = 256 * 1024;
     let buf = unsafe { heap_alloc(size, c"Slides file".as_ptr() as *const u8, 0) };
 
     if buf.is_null() {
@@ -542,10 +785,11 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     }
 
     let out = unsafe { core::slice::from_raw_parts_mut(buf, size) };
-    let odp = ends_with_ignore_case(name, b".odp");
+    let pptx = ends_with_ignore_case(name, b".pptx");
+    let odp = pptx || ends_with_ignore_case(name, b".odp");
 
     let result = if odp {
-        match to_odp(a, out) {
+        match if pptx { to_pptx(a, out) } else { to_odp(a, out) } {
             0 => Err("The deck is too big"),
             len => fat::write_file(vol, dir, name, &out[..len]),
         }
@@ -558,9 +802,10 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     a.saved = result.is_ok();
 
     match result {
-        // An .odp is a copy for other apps, Ctrl+S keeps saving the .sld
+        // An .odp or .pptx is a copy for other apps, Ctrl+S keeps saving the .sld
         Ok(()) if odp => {
-            let msg = text!(80, "Saved {} for LibreOffice and PowerPoint", core::str::from_utf8(name).unwrap_or("the file"));
+            let app = if pptx { "PowerPoint" } else { "LibreOffice" };
+            let msg = text!(80, "Saved {} for {}", core::str::from_utf8(name).unwrap_or("the file"), app);
             unsafe { crate::status!(c"%s", msg.ptr()) };
             unsafe { files::refresh() };
         }
@@ -628,6 +873,16 @@ fn show_key(a: &mut State, key: u8) {
         code::HOME => go_slide(a, 0),
         code::END => go_slide(a, a.count - 1),
         _ => {}
+    }
+}
+
+/// The wheel moves like the arrow keys
+unsafe extern "C" fn on_wheel(window: *mut Window, steps: i32) {
+    let (up, down) = (code::PGUP, code::PGDN);
+    let key = if steps < 0 { up } else { down };
+
+    for _ in 0..steps.unsigned_abs().min(10) * 1 {
+        on_key_down(window, Event::key(crate::kernel::event::EVENT_KEY_DOWN, key, 0));
     }
 }
 
@@ -763,6 +1018,7 @@ unsafe extern "C" fn init_app() -> i32 {
     a.win.window.draw = Some(draw_window);
     a.win.window.on_close = Some(close_window);
     a.win.window.on_key_down = Some(on_key_down);
+    a.win.window.on_wheel = Some(on_wheel);
     a.win.window.on_active_change = Some(on_active_change);
 
     app_slides.get().main_window = a.win.win();

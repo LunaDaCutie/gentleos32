@@ -16,6 +16,7 @@ pub const EVENT_POINTER_ALT: u8 = 4;
 pub const EVENT_KEY_DOWN: u8 = 5;
 pub const EVENT_KEY_UP: u8 = 6;
 pub const EVENT_TIMER_TICK: u8 = 7;
+pub const EVENT_POINTER_WHEEL: u8 = 8;
 
 /// event_st in C. After the type comes a union, which here is one u32:
 /// pointer x and y (16 bits each), or key code and mods (8 bits each),
@@ -37,6 +38,15 @@ impl Event {
     pub fn key(kind: u8, code: u8, mods: u8) -> Event {
         // The bytes after code and mods are not used, keep them as zeros
         Event { kind, data: code as u32 | ((mods as u32) << 8) }
+    }
+
+    /// The mouse wheel turned, by steps, more than 0 toward the user
+    pub fn wheel(steps: i32) -> Event {
+        Event { kind: EVENT_POINTER_WHEEL, data: steps as u32 }
+    }
+
+    pub fn wheel_steps(&self) -> i32 {
+        self.data as i32
     }
 
     pub fn timer_tick(msecs: u32) -> Event {

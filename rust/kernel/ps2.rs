@@ -29,6 +29,8 @@ const OUTPUT_A20: u8 = 1 << 1;
 
 const MOUSE_RESET: u8 = 0xFF;
 const MOUSE_SET_DEFAULT: u8 = 0xF6;
+const MOUSE_SET_RATE: u8 = 0xF3;
+const MOUSE_GET_ID: u8 = 0xF2;
 const MOUSE_ENABLE_REPORTING: u8 = 0xF4;
 
 const CFG_ENABLE_KBD_IRQ: u8 = 1 << 0;
@@ -146,6 +148,7 @@ pub extern "C" fn krn_ps2_init() {
 
     send_mouse(MOUSE_RESET);
     let mouse_detected = krn_ps2_read_data_with_timeout(100) >> 8 == 0xfa; // ACK
+    let mut wheel = false;
 
     if mouse_detected {
         skip_data(750); // Self test
@@ -153,6 +156,22 @@ pub extern "C" fn krn_ps2_init() {
 
         send_mouse(MOUSE_SET_DEFAULT);
         skip_data(100); // ACK
+
+        // The wheel is turned on by setting the rate to 200, 100 and 80
+        for rate in [200, 100, 80] {
+            send_mouse(MOUSE_SET_RATE);
+            skip_data(100); // ACK
+            send_mouse(rate);
+            skip_data(100); // ACK
+        }
+
+        send_mouse(MOUSE_GET_ID);
+        skip_data(100); // ACK
+
+        if krn_ps2_read_data_with_timeout(100) >> 8 == 3 {
+            super::mouse::krn_mouse_set_ps2_wheel();
+            wheel = true;
+        }
     }
 
     let config = (read_config() | CFG_ENABLE_KBD_IRQ | CFG_ENABLE_MOUSE_IRQ | CFG_TRANSLATION)
@@ -169,6 +188,10 @@ pub extern "C" fn krn_ps2_init() {
         skip_data(100); // ACK
     }
 
-    let found = if mouse_detected { b"detected\0".as_ptr() } else { b"not detected\0".as_ptr() };
+    let found = match (mouse_detected, wheel) {
+        (true, true) => b"with a wheel\0".as_ptr(),
+        (true, false) => b"detected\0".as_ptr(),
+        _ => b"not detected\0".as_ptr(),
+    };
     krn_print!("ok (mouse %s)\n", found);
 }

@@ -27,7 +27,7 @@ use core::ptr::null_mut;
 const UART_MODE_MOUSE: i32 = 1;
 
 /// The apps in the launcher, in this order
-static APPS: [&AppState<App>; 30] = [
+static APPS: [&AppState<App>; 31] = [
     &about::app_about,
     &clock::app_clock,
     &calendar::app_calendar,
@@ -57,6 +57,7 @@ static APPS: [&AppState<App>; 30] = [
     &sheet::app_sheet,
     &slides::app_slides,
     &pictures::app_pictures,
+    &paint::app_paint,
     &installer::app_installer,
 ];
 
@@ -233,6 +234,16 @@ pub fn gui_main() -> ! {
                     if !w.is_null() && pressed_window.is_null() {
                         gui_wm_raise_window(w);
                         gui_window_on_pointer_alt(w, event);
+                    }
+                }
+                EVENT_POINTER_WHEEL => {
+                    let p = super::fb::gui_pointer_pos();
+                    let w = gui_wm_find_window(p.x, p.y);
+
+                    if !w.is_null() && pressed_window.is_null() {
+                        if let Some(f) = (*w).on_wheel {
+                            f(w, event.wheel_steps());
+                        }
                     }
                 }
                 EVENT_KEY_DOWN => {

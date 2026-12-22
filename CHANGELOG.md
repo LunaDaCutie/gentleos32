@@ -2,6 +2,23 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.11a - 2026-12-22
+
+### Added
+
+- Paint: a canvas of 480 x 300 pixels with 16 colors, 3 sizes, and a
+  brush, lines, boxes and filling. It saves 24-bit .bmp files, and E in
+  Pictures opens a picture in it
+- Slides saves .pptx files for PowerPoint, with a name ending in .pptx
+- The mouse wheel, with PS/2 and USB mice. It scrolls in Notepad, Files,
+  Write and Sheet, and goes between slides in Slides
+- The launcher has a sixth row
+
+### Fixed
+
+- With two windows showing pictures with all their colors, one in front
+  of the other, the screen could show the one behind
+
 ## R0.0.10a - 2026-12-22
 
 ### Added

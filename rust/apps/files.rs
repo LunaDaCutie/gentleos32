@@ -93,6 +93,7 @@ pub enum SaveFor {
     Write,
     Sheet,
     Slides,
+    Paint,
 }
 
 /// The extension of a file name, in lowercase
@@ -351,6 +352,7 @@ fn finish(a: &mut State) {
                 SaveFor::Write => (super::write::save_as(vol, dir, name), &super::write::app_write),
                 SaveFor::Sheet => (super::sheet::save_as(vol, dir, name), &super::sheet::app_sheet),
                 SaveFor::Slides => (super::slides::save_as(vol, dir, name), &super::slides::app_slides),
+                SaveFor::Paint => (super::paint::save_as(vol, dir, name), &super::paint::app_paint),
             };
 
             if !saved {
@@ -629,6 +631,16 @@ unsafe extern "C" fn on_up_button_down(widget: *mut Widget, event: Event, pos: P
     gui_button_on_pointer_down(widget, event, pos);
 }
 
+/// The wheel moves like the arrow keys
+unsafe extern "C" fn on_wheel(window: *mut Window, steps: i32) {
+    let (up, down) = (code::UP, code::DOWN);
+    let key = if steps < 0 { up } else { down };
+
+    for _ in 0..steps.unsigned_abs().min(10) * 3 {
+        on_key_down(window, Event::key(crate::kernel::event::EVENT_KEY_DOWN, key, 0));
+    }
+}
+
 unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let a = STATE.get();
     let index = a.list.cur_index;
@@ -717,6 +729,7 @@ unsafe extern "C" fn init_app() -> i32 {
     a.win.window.draw = Some(draw_window);
     a.win.window.on_close = Some(close_window);
     a.win.window.on_key_down = Some(on_key_down);
+    a.win.window.on_wheel = Some(on_wheel);
     a.win.window.on_active_change = Some(on_active_change);
 
     gui_button_init(&mut a.up_button);

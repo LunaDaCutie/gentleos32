@@ -154,7 +154,12 @@ fn poll_one(h: &mut Hid, slot: usize) {
         match h.kind {
             HidKind::Keyboard => keyboard_report(h, &r),
             HidKind::Mouse if len >= 3 => {
-                krn_mouse_handle_rel_packet(r[1] as i8 as i32, -(r[2] as i8 as i32), (r[0] & 1) as i32, (r[0] & 2 != 0) as i32)
+                krn_mouse_handle_rel_packet(r[1] as i8 as i32, -(r[2] as i8 as i32), (r[0] & 1) as i32, (r[0] & 2 != 0) as i32);
+
+                // Most mice send the wheel after the boot protocol's 3 bytes
+                if len >= 4 {
+                    super::super::mouse::krn_mouse_handle_wheel(-(r[3] as i8 as i32));
+                }
             }
             HidKind::Hub => {
                 let bits = r[0] as usize | (r[1] as usize) << 8;

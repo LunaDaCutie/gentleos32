@@ -9,6 +9,7 @@
 
 use crate::base::heap::{heap_alloc, heap_free};
 use crate::gui::*;
+use crate::kernel::event::Event;
 use crate::kernel::vga::COLORS;
 use crate::os::AppState;
 use crate::text;
@@ -198,7 +199,7 @@ fn scale(b: &Bmp, max_w: i32, max_h: i32) -> Option<(*mut u32, i32, i32)> {
 
 /// The nearest of the colors there are: those the VGA card starts with,
 /// with 256 colors, as the first 16 change with the wallpaper
-fn nearest(rgb: u32, cache: &mut [u8; 32768]) -> u8 {
+pub fn nearest(rgb: u32, cache: &mut [u8; 32768]) -> u8 {
     let key = ((rgb >> 9) & 0x7c00 | (rgb >> 6) & 0x3e0 | (rgb >> 3) & 0x1f) as usize;
 
     if cache[key] != 0 {
@@ -277,14 +278,23 @@ unsafe extern "C" fn on_active_change(window: *mut Window) {
 
     if (*window).active != 0 && !a.picture.pixels.is_null() {
         let name = CStr::from_bytes_until_nul(&a.picture.name).unwrap_or(c"");
-        let hint = if gui_fb_true_color() { c"" } else { c" - best with 65536 colors or more" };
+        let hint = if gui_fb_true_color() { c" - E: Edit in Paint" } else { c" - E: Edit in Paint - best with 65536 colors or more" };
         crate::status!(c"%s, %u x %u%s", name.as_ptr(), a.picture.file_width as u32, a.picture.file_height as u32, hint.as_ptr());
+    }
+}
+
+unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
+    let a = STATE.get();
+    let p = a.picture;
+
+    if event.key_code() == crate::base::key::code::E && event.key_mods() == 0 && !p.pixels.is_null() {
+        super::paint::edit(p.pixels, p.width, p.height);
     }
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
     let a = STATE.get();
-    gui_fb_set_picture(null_mut(), 0, 0, 0, 0, null_mut());
+    gui_fb_set_picture(window, 0, 0, 0, 0, null_mut());
 
     if !a.picture.pixels.is_null() {
         heap_free(a.picture.pixels as *mut u8);
@@ -318,6 +328,7 @@ unsafe extern "C" fn init_app() -> i32 {
     a.win.window.draw = Some(draw_window);
     a.win.window.on_active_change = Some(on_active_change);
     a.win.window.on_close = Some(close_window);
+    a.win.window.on_key_down = Some(on_key_down);
     app_pictures.get().main_window = a.win.win();
 
     E_OK

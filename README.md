@@ -95,6 +95,9 @@ which works as the Save dialog.
 
 <img src="docs/notepad.png" width="400" alt="Notepad">
 
+The mouse wheel scrolls in Notepad, Files, Write and Sheet, and goes
+between slides in Slides, with PS/2 and USB mice.
+
 ## Files
 
 Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks,
@@ -165,9 +168,9 @@ it).
 
 ## GentleWorks
 
-The office suite: Write, Sheet and Slides. They save through the Save
-dialog in Files (Ctrl+S, or F12 to save as), and Files opens their files
-in them.
+The office suite: Write, Sheet, Slides and Paint. They save through the
+Save dialog in Files (Ctrl+S, or F12 to save as), and Files opens their
+files in them.
 
 ### Write
 
@@ -191,10 +194,19 @@ open.
 
 Simple presentations: up to 20 slides, each with a title and 8 points.
 PgUp and PgDn go between slides, Ctrl+N adds one and F5 shows them.
-Decks are saved as .sld text files, or as .odp files with a name ending
-in .odp, which LibreOffice Impress and PowerPoint open.
+Decks are saved as .sld text files. A name ending in .pptx saves a copy
+for PowerPoint, and one ending in .odp a copy for LibreOffice Impress.
 
 <img src="docs/slides.png" width="400" alt="Slides showing a slide with a title and three points">
+
+### Paint
+
+A simple drawing app: a canvas of 480 x 300 pixels, 16 colors, 3 sizes,
+and a brush, lines, boxes and filling (B, L, R and F). Pictures are
+saved as 24-bit .bmp files. E in Pictures opens the picture in Paint.
+It looks best with 256 colors or more.
+
+<img src="docs/paint.png" width="400" alt="Paint with a red brush line, a green box and a yellow line">
 
 ## Life, written in Rust
 
@@ -219,17 +231,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.7% | 745.2 KB |
-| Python | 4.4% | 36.6 KB |
-| Assembly | 2.5% | 20.6 KB |
-| C | 2.2% | 17.9 KB |
+| Rust | 90.0% | 771.7 KB |
+| Python | 4.3% | 36.6 KB |
+| Assembly | 2.4% | 20.6 KB |
+| C | 2.1% | 17.9 KB |
 | Makefile | 0.6% | 4.8 KB |
 | HTML | 0.4% | 3.7 KB |
 | Perl | 0.2% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 831 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 857 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

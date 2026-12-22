@@ -28,6 +28,7 @@ pub mod mahjong;
 pub mod mines;
 pub mod notepad;
 pub mod pairs;
+pub mod paint;
 pub mod pictures;
 pub mod player;
 pub mod pong;

@@ -36,12 +36,26 @@ struct Picture {
     pixels: *const u32,
 }
 
-static PICTURE: AppState<Option<Picture>> = AppState::new(None);
+const PICTURES_MAX: usize = 4;
+
+static PICTURES: AppState<[Option<Picture>; PICTURES_MAX]> = AppState::new([None; PICTURES_MAX]);
 
 /// Show a picture of 0xRRGGBB pixels where its window has TRUE_PICTURE,
-/// at x, y in the window. None to stop.
+/// at x, y in the window, one per window. Null pixels to stop.
 pub fn gui_fb_set_picture(window: *const super::Window, x: i32, y: i32, width: i32, height: i32, pixels: *const u32) {
-    *PICTURE.get() = if pixels.is_null() { None } else { Some(Picture { window, x, y, width, height, pixels }) };
+    let all = PICTURES.get();
+
+    for p in all.iter_mut() {
+        if matches!(p, Some(q) if core::ptr::eq(q.window, window)) {
+            *p = None;
+        }
+    }
+
+    if !pixels.is_null() {
+        if let Some(p) = all.iter_mut().find(|p| p.is_none()) {
+            *p = Some(Picture { window, x, y, width, height, pixels });
+        }
+    }
 }
 
 /// If the screen has more than 256 colors
@@ -220,11 +234,20 @@ fn show(rect: Rect) {
     let c = wm_container();
     let desktop = Size { width: c.width, height: c.height };
 
-    // Where the picture is on the screen now
-    let picture = PICTURE.get().map(|p| {
-        let r = unsafe { (*p.window).rect };
-        (p, Rect::new(r.x + p.x, r.y + p.y, p.width, p.height))
-    });
+    // Where the pictures are on the screen now, from the top window, so
+    // that a window in front shows its own
+    let mut pictures = [None; PICTURES_MAX];
+    let mut count = 0;
+
+    for i in 0..super::wm::GUI_WINDOWS_MAX {
+        let w = super::wm::gui_wm_window_at_index(i);
+
+        if let Some(p) = PICTURES.get().iter().flatten().find(|p| !w.is_null() && core::ptr::eq(p.window, w)) {
+            let r = unsafe { (*p.window).rect };
+            pictures[count] = Some((*p, Rect::new(r.x + p.x, r.y + p.y, p.width, p.height)));
+            count += 1;
+        }
+    }
 
     let mut values = [0u32; 256];
 
@@ -248,12 +271,12 @@ fn show(rect: Rect) {
                         let row = sky.get_or_insert_with(|| super::wallpaper::gui_wallpaper_sky_row(y - c.y, desktop));
                         super::wallpaper::gui_wallpaper_sky_at(row, x - c.x, desktop)
                     }
-                    TRUE_PICTURE => match picture {
-                        Some((p, r)) if r.contains(Point { x, y }) => {
+                    TRUE_PICTURE => match pictures.iter().flatten().find(|(_, r)| r.contains(Point { x, y })) {
+                        Some((p, r)) => {
                             let rgb = unsafe { *p.pixels.add(((y - r.y) * p.width + (x - r.x)) as usize) };
                             crate::kernel::vga::pixel_value(rgb)
                         }
-                        _ => lut[v as usize],
+                        None => lut[v as usize],
                     },
                     _ => lut[v as usize],
                 };
@@ -716,6 +739,11 @@ fn pointer_draw() {
         unsafe { gui_surface_draw_bitmap(&mut FB.get().vram, r.x, r.y, &BITMAP_POINTER, 0) };
         show(r);
     }
+}
+
+pub fn gui_pointer_pos() -> Point {
+    let r = POINTER.get();
+    Point { x: r.x, y: r.y }
 }
 
 pub fn gui_pointer_move(x: i32, y: i32) {
