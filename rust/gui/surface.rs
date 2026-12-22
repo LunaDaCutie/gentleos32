@@ -104,6 +104,22 @@ pub unsafe fn gui_surface_draw_char_bold(surface: *mut Surface, x: u16, y: u16, 
     }
 }
 
+/// Draw a character twice as wide and tall, each pixel as 2x2
+pub unsafe fn gui_surface_draw_char_2x(surface: *mut Surface, x: u16, y: u16, font: *mut Font, ch: u8, fg: u8, bg: u8) {
+    let font = &*font;
+    let ch = if ch == 0 { b' ' } else { ch };
+    let glyph = font.pixels.add(ch as usize * font.size.height as usize);
+
+    for j in 0..font.size.height * 2 {
+        let row = *glyph.add((j / 2) as usize);
+        let dst = pixel_ptr(surface, x as i32, y as i32 + j);
+
+        for i in 0..font.size.width * 2 {
+            *dst.add(i as usize) = if row & (0x80 >> (i / 2)) != 0 { fg } else { bg };
+        }
+    }
+}
+
 /// Draw a text from this position, the caller makes sure that it fits
 pub unsafe extern "C" fn gui_surface_draw_str_at(surface: *mut Surface, x: u16, y: u16, font: *mut Font, s: *const c_char, fg: u8, bg: u8) {
     let width = (*font).size.width;

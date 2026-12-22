@@ -45,7 +45,7 @@ pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
 pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.3c";
+pub const VERSION: &CStr = c"R0.0.3d";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 
@@ -405,6 +405,10 @@ impl<const P: usize, const N: usize> AppWindow<P, N> {
 
     pub fn char_at(&mut self, x: i32, y: i32, font: *mut Font, ch: u8, fg: u8, bg: u8) {
         unsafe { gui_surface_draw_char(&mut self.surface, x as u16, y as u16, font, ch, fg, bg) };
+    }
+
+    pub fn char_2x_at(&mut self, x: i32, y: i32, font: *mut Font, ch: u8, fg: u8, bg: u8) {
+        unsafe { surface::gui_surface_draw_char_2x(&mut self.surface, x as u16, y as u16, font, ch, fg, bg) };
     }
 
     pub fn char_bold_at(&mut self, x: i32, y: i32, font: *mut Font, ch: u8, fg: u8, bg: u8) {

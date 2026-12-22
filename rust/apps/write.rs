@@ -292,10 +292,15 @@ fn draw_text(a: &mut State) {
 
             let bg = if is_cursor { t.accent } else { t.card_front_bg };
 
-            if (bold || heading) && !is_mark {
+            if bold && !heading && !is_mark {
                 a.win.char_bold_at(x, y, font_8x16(), ch, fg, bg);
             } else {
                 a.win.char_at(x, y, font_8x16(), ch, fg, bg);
+            }
+
+            // Headings are underlined, bold would smear the 8x16 font
+            if heading && !is_mark && !is_cursor && i < end {
+                a.win.rect(Rect::new(x, y + CHAR_H - 1, CHAR_W, 1), t.accent);
             }
         }
     }

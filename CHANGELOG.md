@@ -2,6 +2,15 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.3d - 2026-12-22
+
+### Changed
+
+- Write, Sheet and Slides have matching GentleWorks icons: a page with
+  the moon of GentleOS in its header
+- Slide titles are twice as big and sharp, and headings in Write are
+  underlined, instead of a bold that smeared the letters together
+
 ## R0.0.3c - 2026-12-22
 
 ### Added

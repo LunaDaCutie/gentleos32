@@ -24,7 +24,7 @@ use crate::text;
 
 const SLIDES_MAX: usize = 20;
 const POINTS: usize = 8;
-const TITLE_MAX: usize = 40;
+const TITLE_MAX: usize = 30;
 const POINT_MAX: usize = 48;
 const FIELDS: usize = 1 + POINTS;
 
@@ -36,9 +36,9 @@ const SLIDE_X: i32 = PADDING;
 const SLIDE_Y: i32 = TITLE_BAR_HEIGHT + PADDING;
 const SLIDE_W: i32 = 512;
 const SLIDE_H: i32 = 288;
-const TITLE_Y: i32 = SLIDE_Y + 28;
+const TITLE_Y: i32 = SLIDE_Y + 22;
 const POINTS_X: i32 = SLIDE_X + 40;
-const POINTS_Y: i32 = SLIDE_Y + 80;
+const POINTS_Y: i32 = SLIDE_Y + 86;
 const POINT_GAP: i32 = 24;
 
 const INFO_Y: i32 = SLIDE_Y + SLIDE_H + PADDING;
@@ -114,10 +114,11 @@ fn draw_slide(a: &mut State) {
     a.win.border(rect, t.border);
 
     // A band of the accent color under the title
-    a.win.rect(Rect::new(SLIDE_X + 24, TITLE_Y + CHAR_H + 10, SLIDE_W - 48, 2), t.accent);
+    a.win.rect(Rect::new(SLIDE_X + 24, TITLE_Y + 2 * CHAR_H + 8, SLIDE_W - 48, 2), t.accent);
 
+    // The title is twice as big, in the middle
     let title = s.field(0);
-    let title_x = SLIDE_X + (SLIDE_W - title.len().max(1) as i32 * CHAR_W) / 2;
+    let title_x = SLIDE_X + (SLIDE_W - title.len().max(1) as i32 * 2 * CHAR_W) / 2;
 
     for f in 0..FIELDS {
         let text = s.field(f);
@@ -145,7 +146,7 @@ fn draw_slide(a: &mut State) {
             };
 
             if f == 0 {
-                a.win.char_bold_at(x + i as i32 * CHAR_W, y, font_8x16(), ch, fg, bg);
+                a.win.char_2x_at(x + i as i32 * 2 * CHAR_W, y, font_8x16(), ch, fg, bg);
             } else {
                 a.win.char_at(x + i as i32 * CHAR_W, y, font_8x16(), ch, fg, bg);
             }
