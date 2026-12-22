@@ -89,6 +89,7 @@ struct State {
 pub enum SaveFor {
     Notepad,
     Write,
+    Sheet,
 }
 
 /// The extension of a file name, in lowercase
@@ -327,6 +328,7 @@ fn finish(a: &mut State) {
             let (saved, app) = match a.save_for {
                 SaveFor::Notepad => (notepad::save_as(vol, dir, name), &notepad::app_notepad),
                 SaveFor::Write => (super::write::save_as(vol, dir, name), &super::write::app_write),
+                SaveFor::Sheet => (super::sheet::save_as(vol, dir, name), &super::sheet::app_sheet),
             };
 
             if !saved {
@@ -466,6 +468,7 @@ fn open_file(e: &DirEntry) {
         unsafe {
             match extension(name) {
                 Some(b"md") => super::write::open_text(name, data, vol, dir),
+                Some(b"csv") => super::sheet::open_csv(name, data, vol, dir),
                 _ => notepad::open_text(name, data, vol, dir),
             }
         }

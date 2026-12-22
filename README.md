@@ -88,6 +88,15 @@ files through the Save dialog in Files.
 
 <img src="docs/write.png" width="400" alt="Write with a heading, bold text and a wrapped paragraph">
 
+## Sheet
+
+A simple spreadsheet: 26 columns and 99 rows of numbers, text and
+formulas like `=A1+B2*3` or `=SUM(A1:A9)`, with AVG, MIN, MAX and COUNT
+too. It saves .csv files, with the formulas, which LibreOffice and Excel
+open.
+
+<img src="docs/sheet.png" width="400" alt="Sheet with a shopping list, its total and average">
+
 ## Life, written in Rust
 
 Conway's Game of Life, the first app with Rust code. GentleOS/32 Rust Edition is now
@@ -111,9 +120,9 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.1% | 539.9 KB |
-| Python | 4.9% | 29.9 KB |
-| Assembly | 3.3% | 20.2 KB |
+| Rust | 88.4% | 554.9 KB |
+| Python | 4.8% | 29.9 KB |
+| Assembly | 3.2% | 20.2 KB |
 | C | 2.0% | 12.3 KB |
 | Makefile | 0.8% | 5.0 KB |
 | HTML | 0.6% | 3.7 KB |
@@ -121,7 +130,7 @@ rustup target add i586-unknown-linux-gnu
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 613 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 628 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

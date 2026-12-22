@@ -2,6 +2,15 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.3b - 2026-12-22
+
+### Added
+
+- Sheet, a simple spreadsheet with 26 columns and 99 rows. Cells hold
+  numbers, text or formulas like =A1+B2*3 or =SUM(A1:A9), with AVG, MIN,
+  MAX and COUNT too. It saves .csv files with the formulas, which
+  LibreOffice and Excel open, and Files opens them in Sheet
+
 ## R0.0.3a - 2026-12-22
 
 ### Added
