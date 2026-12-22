@@ -7,7 +7,7 @@
 // given the transfer descriptors (TDs) of one transfer at a time, then one
 // for each keyboard or mouse, in every slot of the interrupt table.
 
-use super::{dma_alloc, log_port, phys, rd, sleep, wait_for, wr, Dev, Ep, Hc, SPEED_FULL, SPEED_LOW};
+use super::{dma_alloc, phys, rd, sleep, wait_for, wr, Dev, Ep, SPEED_FULL, SPEED_LOW};
 use crate::kernel::pci::PciDev;
 use crate::krn_print;
 use crate::os::AppState;
@@ -67,7 +67,8 @@ struct Ctl {
     dummy_int: [*mut u32; INTS],
     buf_int: [*mut u8; INTS],
     len_int: [usize; INTS],
-    ints: usize,
+    used_int: [bool; INTS],
+    ports: usize,
 }
 
 struct Ctls {
@@ -180,18 +181,51 @@ fn arm_int(c: &Ctl, slot: usize) {
 
 pub fn int_add(i: usize, dev: &Dev, ep: u8, mps: u16, buf: *mut u8) -> Option<usize> {
     let c = &mut CTLS.get().list[i];
-
-    if c.ints == INTS {
-        return None;
-    }
-
-    let slot = c.ints;
+    let slot = c.used_int.iter().position(|&u| !u)?;
     c.buf_int[slot] = buf;
     c.len_int[slot] = mps as usize;
     wr(c.ed_int[slot], ed_control(dev, ep, mps));
     arm_int(c, slot);
-    c.ints += 1;
+    c.used_int[slot] = true;
     Some(slot)
+}
+
+pub fn int_remove(i: usize, slot: usize) {
+    let c = &mut CTLS.get().list[i];
+    let ed = c.ed_int[slot];
+
+    // Skipped, then empty
+    wr(ed, rd(ed) | 1 << 14);
+    sleep(2);
+    wr(at(ed, 2), phys(c.dummy_int[slot]));
+    c.used_int[slot] = false;
+}
+
+pub fn count() -> usize {
+    CTLS.get().count
+}
+
+pub fn ports(i: usize) -> usize {
+    CTLS.get().list[i].ports
+}
+
+/// What changed on a port, or what's on it when all: see usb::port_event
+pub fn check_port(i: usize, port: usize, all: bool) -> Option<Option<u8>> {
+    let c = &CTLS.get().list[i];
+    let r = reg(c, RH_PORT + port);
+    let st = rd(r);
+
+    if st & PORT_CSC == 0 && !all {
+        return None;
+    }
+
+    wr(r, PORT_CSC);
+
+    if st & PORT_CCS == 0 {
+        return Some(None);
+    }
+
+    Some(reset_port(c, port))
 }
 
 /// A report, if one came in, and the TD again for the next
@@ -282,7 +316,7 @@ pub fn init(d: PciDev) {
     c.ed_control = eds;
     c.ed_bulk = at(eds, 4);
     c.tds = tds;
-    c.ints = 0;
+    c.used_int = [false; INTS];
 
     // The EDs of the keyboards and mice, chained, skipped until used
     for k in 0..INTS {
@@ -327,14 +361,8 @@ pub fn init(d: PciDev) {
     }
 
     sleep(((desc >> 24) * 2).max(20));
+    c.ports = ports;
     ctls.count += 1;
 
     krn_print!("USB: OHCI with %u ports\n", ports as u32);
-
-    for p in 0..ports {
-        if let Some(speed) = reset_port(&ctls.list[i], p) {
-            log_port(c"OHCI", p, speed);
-            super::attach(Hc::Ohci(i), speed);
-        }
-    }
 }

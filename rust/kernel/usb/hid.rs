@@ -14,7 +14,7 @@ use crate::krn_print;
 use crate::os::AppState;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-const HIDS_MAX: usize = 4;
+const HIDS_MAX: usize = 8;
 const E0: u8 = 0x80;
 
 /// Repeat a held key after 500 ms, 30 times a second
@@ -38,10 +38,18 @@ const SCANCODES: [u8; 0x61] = [
 /// The modifier bits: left ctrl, shift, alt, gui, then the right ones
 const MODIFIERS: [u8; 8] = [0x1d, 0x2a, 0x38, 0, E0 | 0x1d, 0x36, E0 | 0x38, 0];
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum HidKind {
+    Keyboard,
+    Mouse,
+    /// The status changes of a hub's ports
+    Hub,
+}
+
 #[derive(Clone, Copy)]
 struct Hid {
     dev: Dev,
-    keyboard: bool,
+    kind: HidKind,
     slot: usize,
     buf: *mut u8,
     last: [u8; 8],
@@ -51,7 +59,9 @@ struct Hid {
 }
 
 static HIDS: AppState<[Option<Hid>; HIDS_MAX]> = AppState::new([None; HIDS_MAX]);
-static COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// The ports of each hub that changed, for usb::krn_usb_hotplug
+static HUB_CHANGES: [AtomicUsize; HIDS_MAX] = [const { AtomicUsize::new(0) }; HIDS_MAX];
 
 fn send(code: u8, down: bool) {
     if code == 0 {
@@ -128,7 +138,7 @@ fn repeat(h: &mut Hid) {
     }
 }
 
-fn poll_one(h: &mut Hid) {
+fn poll_one(h: &mut Hid, slot: usize) {
     let result = match h.dev.hc {
         Hc::Uhci(i) => super::uhci::int_poll(i, h.slot),
         Hc::Ohci(i) => super::ohci::int_poll(i, h.slot),
@@ -140,14 +150,20 @@ fn poll_one(h: &mut Hid) {
         let len = len.min(8);
         unsafe { core::ptr::copy_nonoverlapping(h.buf, r.as_mut_ptr(), len) };
 
-        if h.keyboard {
-            keyboard_report(h, &r);
-        } else if len >= 3 {
-            krn_mouse_handle_rel_packet(r[1] as i8 as i32, -(r[2] as i8 as i32), (r[0] & 1) as i32, (r[0] & 2 != 0) as i32);
+        match h.kind {
+            HidKind::Keyboard => keyboard_report(h, &r),
+            HidKind::Mouse if len >= 3 => {
+                krn_mouse_handle_rel_packet(r[1] as i8 as i32, -(r[2] as i8 as i32), (r[0] & 1) as i32, (r[0] & 2 != 0) as i32)
+            }
+            HidKind::Hub => {
+                let bits = r[0] as usize | (r[1] as usize) << 8;
+                HUB_CHANGES[slot].fetch_or(bits, Ordering::SeqCst);
+            }
+            _ => {}
         }
     }
 
-    if h.keyboard {
+    if h.kind == HidKind::Keyboard {
         repeat(h);
     }
 }
@@ -155,25 +171,57 @@ fn poll_one(h: &mut Hid) {
 pub fn poll() {
     let hids = HIDS.get();
 
-    for h in hids.iter_mut().take(COUNT.load(Ordering::SeqCst)).flatten() {
-        poll_one(h);
+    for (slot, h) in hids.iter_mut().enumerate() {
+        if let Some(h) = h {
+            poll_one(h, slot);
+        }
     }
 }
 
-pub fn attach(dev: Dev, iface: u8, proto: u8, ep: Ep) {
-    let n = COUNT.load(Ordering::SeqCst);
-    let keyboard = proto == 1;
-    let name = if keyboard { c"keyboard" } else { c"mouse" };
+/// The ports of a hub that changed since last asked
+pub fn hub_changes(slot: usize) -> usize {
+    HUB_CHANGES[slot].swap(0, Ordering::SeqCst)
+}
 
-    if n == HIDS_MAX {
+/// A keyboard, mouse or hub taken out
+pub fn detach(slot: usize) {
+    let Some(h) = HIDS.get()[slot] else {
         return;
+    };
+
+    {
+        let _lock = crate::kernel::cpu::Lock::new();
+        HIDS.get()[slot] = None;
     }
 
-    // The boot protocol, and reports only when something changes
-    let _ = control(&dev, 0x21, 0x0b, 0, iface as u16, &mut []);
-    let _ = control(&dev, 0x21, 0x0a, 0, iface as u16, &mut []);
+    // Release the keys it held, or they would stay pressed
+    if h.kind == HidKind::Keyboard {
+        keyboard_report(&mut Hid { last: h.last, held: 0, ..h }, &[0; 8]);
+    }
 
-    let buf = super::dma_alloc(8, 16);
+    match h.dev.hc {
+        Hc::Uhci(i) => super::uhci::int_remove(i, h.slot),
+        Hc::Ohci(i) => super::ohci::int_remove(i, h.slot),
+        Hc::Ehci(_) => {}
+    }
+}
+
+/// A keyboard (protocol 1), mouse (2) or hub, its slot
+pub fn attach(dev: Dev, iface: u8, kind: HidKind, ep: Ep) -> Option<usize> {
+    let n = HIDS.get().iter().position(|h| h.is_none())?;
+    let name = match kind {
+        HidKind::Keyboard => c"keyboard",
+        HidKind::Mouse => c"mouse",
+        HidKind::Hub => c"hub",
+    };
+
+    // The boot protocol, and reports only when something changes
+    if kind != HidKind::Hub {
+        let _ = control(&dev, 0x21, 0x0b, 0, iface as u16, &mut []);
+        let _ = control(&dev, 0x21, 0x0a, 0, iface as u16, &mut []);
+    }
+
+    let buf = super::dma_alloc_reuse(n);
     let mps = ep.mps.clamp(1, 8);
 
     let slot = match dev.hc {
@@ -183,11 +231,19 @@ pub fn attach(dev: Dev, iface: u8, proto: u8, ep: Ep) {
     };
 
     let Some(slot) = slot else {
-        krn_print!("USB: no room for a %s\n", name.as_ptr());
-        return;
+        if kind != HidKind::Hub {
+            krn_print!("USB: no room for a %s\n", name.as_ptr());
+        }
+        return None;
     };
 
-    HIDS.get()[n] = Some(Hid { dev, keyboard, slot, buf, last: [0; 8], held: 0, held_since: 0, repeated: 0 });
-    COUNT.store(n + 1, Ordering::SeqCst);
-    krn_print!("USB: %s ready\n", name.as_ptr());
+    HUB_CHANGES[n].store(0, Ordering::SeqCst);
+    let _lock = crate::kernel::cpu::Lock::new();
+    HIDS.get()[n] = Some(Hid { dev, kind, slot, buf, last: [0; 8], held: 0, held_since: 0, repeated: 0 });
+
+    if kind != HidKind::Hub {
+        krn_print!("USB: %s ready\n", name.as_ptr());
+    }
+
+    Some(n)
 }

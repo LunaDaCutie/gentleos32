@@ -123,6 +123,28 @@ fn handle_key(event: Event) -> bool {
 }
 
 /// Called by the kernel once it's ready, never returns
+/// Every quarter of a second: USB devices plugged in or taken out
+fn check_usb() {
+    static TICKS: AppState<u32> = AppState::new(0);
+    let ticks = TICKS.get();
+    *ticks += 1;
+
+    if *ticks < 25 {
+        return;
+    }
+
+    *ticks = 0;
+    let (news, drives_changed) = crate::kernel::usb::krn_usb_hotplug();
+
+    if drives_changed {
+        unsafe { crate::apps::files::drives_changed() };
+    }
+
+    if let Some(news) = news {
+        unsafe { crate::status!(c"%s", news.as_ptr()) };
+    }
+}
+
 pub fn gui_main() -> ! {
     let mut event = Event::EMPTY;
     let mut pressed_window: *mut Window = null_mut();
@@ -168,7 +190,10 @@ pub fn gui_main() -> ! {
 
         unsafe {
             match event.kind {
-                EVENT_TIMER_TICK => gui_wm_on_tick(),
+                EVENT_TIMER_TICK => {
+                    gui_wm_on_tick();
+                    check_usb();
+                }
                 EVENT_POINTER_DOWN => {
                     gui_pointer_move(x, y);
 

@@ -116,7 +116,9 @@ USB 1.1 (UHCI and OHCI) and USB 2.0 (EHCI) controllers, kept basic:
 - **Hubs** work too, except USB 1.1 devices on USB 2.0 hubs, which would
   need split transactions
 
-Devices are found at boot, so plug them in before starting GentleOS.
+Devices can be plugged in and taken out while GentleOS runs: the status
+bar says what happened, and Files shows new drives. Close the files of a
+drive before taking it out, since saving is done at once.
 
 ## GentleWorks
 
@@ -174,17 +176,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.5% | 627.8 KB |
-| Python | 5.2% | 36.6 KB |
-| Assembly | 2.9% | 20.6 KB |
-| C | 2.0% | 14.0 KB |
-| Makefile | 0.7% | 4.8 KB |
+| Rust | 89.4% | 691.4 KB |
+| Python | 4.7% | 36.6 KB |
+| Assembly | 2.7% | 20.6 KB |
+| C | 1.8% | 14.0 KB |
+| Makefile | 0.6% | 4.8 KB |
 | HTML | 0.5% | 3.7 KB |
-| Perl | 0.3% | 1.8 KB |
+| Perl | 0.2% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 710 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 773 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

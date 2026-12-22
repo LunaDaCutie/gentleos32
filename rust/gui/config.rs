@@ -52,7 +52,7 @@ pub fn config_load() {
 
 /// Write the settings, if there's a FAT drive and writing is on
 pub fn config_save() {
-    if fat::count() == 0 || !*fat::WRITE_ENABLED.get() {
+    if !fat::present(0) || !*fat::WRITE_ENABLED.get() {
         return;
     }
 

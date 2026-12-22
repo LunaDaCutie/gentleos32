@@ -172,7 +172,7 @@ fn sort(entries: &mut [DirEntry]) {
 
 fn item_count(a: &State) -> usize {
     if a.vol < 0 {
-        fat::count()
+        fat::drives()
     } else {
         a.count
     }
@@ -220,6 +220,24 @@ pub unsafe fn refresh() {
         load(a);
         gui_list_widget_set_page(&mut a.list, page);
         gui_list_widget_set_index(&mut a.list, index.min(item_count(a) as i32 - 1).max(0));
+    }
+}
+
+/// Drives came or went: back to the list of drives if this one went
+pub unsafe fn drives_changed() {
+    if !STATE.is_open() {
+        return;
+    }
+
+    let a = STATE.get();
+
+    if a.vol >= 0 && !fat::present(a.vol as usize) {
+        a.vol = -1;
+        a.depth = 0;
+    }
+
+    if a.vol < 0 {
+        load(a);
     }
 }
 
@@ -364,8 +382,8 @@ pub unsafe fn save_dialog(name: &[u8], save_for: SaveFor) {
     name.iter().take(INPUT_MAX).for_each(|&c| a.input.push(c));
     set_mode(a, Mode::Save);
 
-    if a.vol < 0 && fat::count() > 0 {
-        a.vol = 0;
+    if a.vol < 0 && fat::drives() > 0 {
+        a.vol = fat::nth(0) as i32;
         a.depth = 0;
         load(a);
     }
@@ -415,7 +433,7 @@ fn update_status(a: &State) {
     }
 
     unsafe {
-        if a.vol < 0 && fat::count() == 0 {
+        if a.vol < 0 && fat::drives() == 0 {
             crate::status!(c"No FAT disks found");
         } else if a.mode == Mode::Save {
             crate::status!(c"Type a name, Enter: Save here  \xb3  Esc: Cancel");
@@ -494,7 +512,7 @@ fn open(a: &mut State, index: i32) {
     }
 
     if a.vol < 0 {
-        a.vol = index;
+        a.vol = fat::nth(index as usize) as i32;
         a.depth = 0;
         load(a);
         return;
@@ -563,7 +581,7 @@ unsafe extern "C" fn list_label(_: *mut ListWidget, index: i32) -> *const c_char
     a.label.clear();
 
     if a.vol < 0 {
-        let v = fat::volume(index as usize);
+        let v = fat::volume(fat::nth(index as usize));
         a.label = text!(72, "  {}:  ", v.letter as char);
         fat::label(&v).iter().for_each(|&c| a.label.push(c));
     } else {
@@ -588,7 +606,7 @@ unsafe extern "C" fn list_right_label(_: *mut ListWidget, index: i32) -> *const 
     }
 
     a.right_label = if a.vol < 0 {
-        let v = fat::volume(index as usize);
+        let v = fat::volume(fat::nth(index as usize));
         text!(16, "{}  {} MB  ", fat::kind_name(v.kind), v.size_kb >> 10)
     } else if a.entries[index as usize].is_dir() {
         text!(16, "Folder  ")

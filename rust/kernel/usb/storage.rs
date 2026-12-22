@@ -24,10 +24,9 @@ pub struct Disk {
 
 struct Disks {
     list: [Option<Disk>; DISKS_MAX],
-    count: usize,
 }
 
-static DISKS: AppState<Disks> = AppState::new(Disks { list: [None; DISKS_MAX], count: 0 });
+static DISKS: AppState<Disks> = AppState::new(Disks { list: [None; DISKS_MAX] });
 
 /// A SCSI command, with the data read into or written from data
 fn command(d: &mut Disk, cb: &[u8], input: bool, data: &mut [u8]) -> Result<(), ()> {
@@ -116,16 +115,24 @@ pub fn write(n: usize, lba: u32, count: usize, buf: &[u8]) -> bool {
     buf.len() >= count * SECTOR && rw(n, lba, count, buf.as_ptr() as *mut u8, true)
 }
 
+/// The number of drive slots, see present
 pub fn count() -> usize {
-    DISKS.get().count
+    DISKS_MAX
 }
 
-pub fn attach(dev: Dev, ep_in: Ep, ep_out: Ep) {
-    let disks = DISKS.get();
+pub fn present(n: usize) -> bool {
+    n < DISKS_MAX && DISKS.get().list[n].is_some()
+}
 
-    if disks.count == DISKS_MAX {
-        return;
-    }
+/// A drive taken out
+pub fn detach(n: usize) {
+    DISKS.get().list[n] = None;
+}
+
+/// A drive plugged in, its slot
+pub fn attach(dev: Dev, ep_in: Ep, ep_out: Ep) -> Option<usize> {
+    let disks = DISKS.get();
+    let slot = disks.list.iter().position(|d| d.is_none())?;
 
     let mut d = Disk { dev, ep_in, ep_out, tag: 0, sectors: 0 };
 
@@ -145,7 +152,7 @@ pub fn attach(dev: Dev, ep_in: Ep, ep_out: Ep) {
 
     if !ready || command(&mut d, &[0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0], true, &mut cap).is_err() {
         krn_print!("USB: a drive is not ready\n");
-        return;
+        return None;
     }
 
     let last = u32::from_be_bytes([cap[0], cap[1], cap[2], cap[3]]);
@@ -153,11 +160,11 @@ pub fn attach(dev: Dev, ep_in: Ep, ep_out: Ep) {
 
     if block != SECTOR as u32 {
         krn_print!("USB: a drive has sectors of %u bytes, not 512\n", block);
-        return;
+        return None;
     }
 
     d.sectors = last.saturating_add(1);
-    disks.list[disks.count] = Some(d);
-    disks.count += 1;
-    krn_print!("USB: drive %u, %u MB\n", disks.count as u32, d.sectors >> 11);
+    disks.list[slot] = Some(d);
+    krn_print!("USB: drive %u, %u MB\n", slot as u32 + 1, d.sectors >> 11);
+    Some(slot)
 }

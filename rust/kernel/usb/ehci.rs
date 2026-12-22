@@ -9,7 +9,7 @@
 // one queue head (QH), pointing to itself, given the transfer descriptors
 // (qTDs) of one transfer at a time.
 
-use super::{dma_alloc, log_port, phys, rd, sleep, wait_for, wr, Dev, Ep, Hc, SPEED_HIGH};
+use super::{dma_alloc, phys, rd, sleep, wait_for, wr, Dev, Ep, SPEED_HIGH};
 use crate::kernel::pci::PciDev;
 use crate::krn_print;
 use crate::os::AppState;
@@ -33,6 +33,7 @@ const STS_HALTED: u32 = 1 << 12;
 const STS_ASYNC: u32 = 1 << 15;
 
 const PORT_CCS: u32 = 1 << 0;
+const PORT_CSC: u32 = 1 << 1;
 const PORT_PE: u32 = 1 << 2;
 const PORT_RESET: u32 = 1 << 8;
 const PORT_POWER: u32 = 1 << 12;
@@ -53,6 +54,7 @@ struct Ctl {
     op: *mut u32,
     qh: *mut u32,
     qtds: *mut u32,
+    ports: usize,
 }
 
 struct Ctls {
@@ -290,35 +292,53 @@ pub fn init(d: PciDev) {
         sleep(20);
     }
 
-    for p in 0..ports {
-        let r = reg(c, PORTSC + p);
-        let st = rd(r);
+    c.ports = ports;
+}
 
-        if st & PORT_CCS == 0 {
-            continue;
-        }
+pub fn count() -> usize {
+    CTLS.get().count
+}
 
-        // Low speed: the K state on the lines before a reset
-        if (st >> 10) & 3 == 1 {
-            wr(r, (st & !PORT_CHANGES) | PORT_OWNER);
-            continue;
-        }
+pub fn ports(i: usize) -> usize {
+    CTLS.get().list[i].ports
+}
 
-        wr(r, (st & !PORT_CHANGES & !PORT_PE) | PORT_RESET);
-        sleep(50);
-        wr(r, rd(r) & !PORT_CHANGES & !PORT_RESET);
-        wait_for(20, || rd(r) & PORT_RESET == 0);
-        sleep(10);
+/// What changed on a port, or what's on it when all: see usb::port_event.
+/// Devices that are not high speed go to the USB 1.1 controller.
+pub fn check_port(i: usize, port: usize, all: bool) -> Option<Option<u8>> {
+    let c = &CTLS.get().list[i];
+    let r = reg(c, PORTSC + port);
+    let st = rd(r);
 
-        let st = rd(r);
-
-        // Not enabled after a reset: full speed, for the USB 1.1 controller
-        if st & PORT_PE == 0 {
-            wr(r, (st & !PORT_CHANGES) | PORT_OWNER);
-            continue;
-        }
-
-        log_port(c"EHCI", p, SPEED_HIGH);
-        super::attach(Hc::Ehci(i), SPEED_HIGH);
+    if (st & PORT_CSC == 0 && !all) || st & PORT_OWNER != 0 {
+        return None;
     }
+
+    wr(r, (st & !PORT_CHANGES) | PORT_CSC);
+
+    if st & PORT_CCS == 0 {
+        return Some(None);
+    }
+
+    // Low speed: the K state on the lines before a reset
+    if (st >> 10) & 3 == 1 {
+        wr(r, (st & !PORT_CHANGES) | PORT_OWNER);
+        return Some(None);
+    }
+
+    wr(r, (st & !PORT_CHANGES & !PORT_PE) | PORT_RESET);
+    sleep(50);
+    wr(r, rd(r) & !PORT_CHANGES & !PORT_RESET);
+    wait_for(20, || rd(r) & PORT_RESET == 0);
+    sleep(10);
+
+    let st = rd(r);
+
+    // Not enabled after a reset: full speed, for the USB 1.1 controller
+    if st & PORT_PE == 0 {
+        wr(r, (st & !PORT_CHANGES) | PORT_OWNER);
+        return Some(None);
+    }
+
+    Some(Some(SPEED_HIGH))
 }

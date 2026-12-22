@@ -15,6 +15,8 @@ pub mod ohci;
 pub mod storage;
 pub mod uhci;
 
+use hid::HidKind;
+
 use super::pci;
 use super::timer::krn_timer_get_msecs;
 use crate::krn_print;
@@ -109,14 +111,26 @@ pub fn wait_for(msecs: u32, mut f: impl FnMut() -> bool) -> bool {
 struct Buffers {
     setup: *mut u8,
     data: *mut u8,
-    next_addr: u8,
+    /// The buffers of the interrupt endpoints, made once for each slot
+    reports: [*mut u8; 8],
 }
 
 static BUFFERS: AppState<Buffers> = AppState::new(Buffers {
     setup: core::ptr::null_mut(),
     data: core::ptr::null_mut(),
-    next_addr: 1,
+    reports: [core::ptr::null_mut(); 8],
 });
+
+/// The report buffer of a slot of hid.rs
+pub fn dma_alloc_reuse(n: usize) -> *mut u8 {
+    let b = BUFFERS.get();
+
+    if b.reports[n].is_null() {
+        b.reports[n] = dma_alloc(16, 16);
+    }
+
+    b.reports[n]
+}
 
 /// A control transfer on endpoint 0, data at most XFER_MAX bytes
 pub fn control(dev: &Dev, rtype: u8, req: u8, value: u16, index: u16, data: &mut [u8]) -> Result<usize, ()> {
@@ -179,8 +193,87 @@ fn le16(b: &[u8], at: usize) -> u16 {
     b[at] as u16 | (b[at + 1] as u16) << 8
 }
 
+const NODES_MAX: usize = 32;
+const ROOT: usize = usize::MAX;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Hub { ports: u8, hid: Option<usize> },
+    Hid(usize),
+    Storage(usize),
+    Other,
+}
+
+/// A device and where it's plugged in: a port of a controller (parent
+/// ROOT) or of a hub (parent the hub's node)
+#[derive(Clone, Copy)]
+struct Node {
+    dev: Dev,
+    parent: usize,
+    port: usize,
+    kind: Kind,
+}
+
+struct Tree {
+    nodes: [Option<Node>; NODES_MAX],
+    addrs: [bool; 128],
+    /// What happened last, for the status bar
+    news: Option<&'static core::ffi::CStr>,
+    drives_changed: bool,
+}
+
+static TREE: AppState<Tree> = AppState::new(Tree { nodes: [None; NODES_MAX], addrs: [false; 128], news: None, drives_changed: false });
+
+fn find(hc: Hc, parent: usize, port: usize) -> Option<usize> {
+    TREE.get().nodes.iter().position(|n| matches!(n, Some(n) if n.dev.hc == hc && n.parent == parent && n.port == port))
+}
+
+fn news(text: &'static core::ffi::CStr) {
+    TREE.get().news = Some(text);
+}
+
+/// Forget a device taken out, and what was plugged into it
+fn detach(index: usize) {
+    let Some(node) = TREE.get().nodes[index] else {
+        return;
+    };
+
+    for child in 0..NODES_MAX {
+        if matches!(TREE.get().nodes[child], Some(n) if n.parent == index) {
+            detach(child);
+        }
+    }
+
+    match node.kind {
+        Kind::Hid(slot) => {
+            hid::detach(slot);
+            news(c"USB keyboard or mouse taken out");
+        }
+        Kind::Hub { hid: Some(slot), .. } => hid::detach(slot),
+        Kind::Storage(n) => {
+            storage::detach(n);
+            crate::base::fat::remove_disk(crate::base::fat::USB + n);
+            TREE.get().drives_changed = true;
+            news(c"USB drive taken out");
+        }
+        _ => {}
+    }
+
+    let t = TREE.get();
+    t.addrs[node.dev.addr as usize] = false;
+    t.nodes[index] = None;
+    krn_print!("USB: device %u taken out\n", node.dev.addr as u32);
+}
+
+fn add_node(node: Node) -> Option<usize> {
+    let t = TREE.get();
+    let i = t.nodes.iter().position(|n| n.is_none())?;
+    t.nodes[i] = Some(node);
+    Some(i)
+}
+
 /// Set up a device found on a port, after its reset
-pub fn attach(hc: Hc, speed: u8) {
+fn attach(hc: Hc, parent: usize, port: usize, speed: u8) {
     let mut dev = Dev { hc, addr: 0, speed, mps0: if speed == SPEED_HIGH { 64 } else { 8 } };
     let mut d = [0u8; 18];
 
@@ -192,44 +285,48 @@ pub fn attach(hc: Hc, speed: u8) {
 
     dev.mps0 = (d[7] as u16).max(8);
 
-    let b = BUFFERS.get();
-    let addr = b.next_addr;
+    let t = TREE.get();
+    let Some(addr) = (1..128).find(|&a| !t.addrs[a]) else {
+        return;
+    };
 
-    if addr > 127 || control(&dev, 0x00, 5, addr as u16, 0, &mut []).is_err() {
+    if control(&dev, 0x00, 5, addr as u16, 0, &mut []).is_err() {
         krn_print!("USB: could not give a device an address\n");
         return;
     }
 
-    b.next_addr += 1;
-    dev.addr = addr;
+    t.addrs[addr] = true;
+    dev.addr = addr as u8;
     sleep(10);
 
+    // From here on, the device is kept until taken out, known or not
+    let Some(index) = add_node(Node { dev, parent, port, kind: Kind::Other }) else {
+        t.addrs[addr] = false;
+        return;
+    };
+
+    if let Some(kind) = configure(&dev, &mut d, index) {
+        TREE.get().nodes[index].as_mut().unwrap().kind = kind;
+    } else {
+        news(c"USB device not supported");
+    }
+}
+
+fn configure(dev: &Dev, d: &mut [u8; 18], index: usize) -> Option<Kind> {
     let mut cfg = [0u8; 256];
 
-    if control(&dev, 0x80, 6, 0x0100, 0, &mut d).is_err() || control(&dev, 0x80, 6, 0x0200, 0, &mut cfg[..9]).is_err() {
+    if control(dev, 0x80, 6, 0x0100, 0, d).is_err() || control(dev, 0x80, 6, 0x0200, 0, &mut cfg[..9]).is_err() {
         krn_print!("USB: could not read a device\n");
-        return;
+        return None;
     }
 
     let total = (le16(&cfg, 2) as usize).min(cfg.len());
-
-    if control(&dev, 0x80, 6, 0x0200, 0, &mut cfg[..total]).is_err() {
-        return;
-    }
-
+    control(dev, 0x80, 6, 0x0200, 0, &mut cfg[..total]).ok()?;
     let config_value = cfg[5];
-
-    if d[4] == 9 {
-        if control(&dev, 0x00, 9, config_value as u16, 0, &mut []).is_ok() {
-            attach_hub(dev);
-        }
-
-        return;
-    }
 
     // The first interface we know, and its endpoints
     let mut at = 0;
-    let mut iface: Option<(u8, u8, u8, u8)> = None;
+    let mut iface: Option<(u8, u8, u8)> = None;
     let mut ep_in: Option<Ep> = None;
     let mut ep_out: Option<Ep> = None;
     let mut ep_int: Option<Ep> = None;
@@ -244,10 +341,10 @@ pub fn attach(hc: Hc, speed: u8) {
             }
 
             let (num, class, sub, proto) = (cfg[at + 2], cfg[at + 5], cfg[at + 6], cfg[at + 7]);
-            let known = (class == 3 && sub == 1 && (proto == 1 || proto == 2)) || (class == 8 && proto == 0x50);
+            let known = (class == 3 && sub == 1 && (proto == 1 || proto == 2)) || (class == 8 && proto == 0x50) || class == 9;
 
             if known {
-                iface = Some((num, class, sub, proto));
+                iface = Some((num, class, proto));
             }
         } else if kind == 5 && at + 7 <= total && iface.is_some() {
             let ep = Ep { num: cfg[at + 2] & 0x0f, mps: le16(&cfg, at + 4) & 0x7ff, toggle: false };
@@ -264,59 +361,103 @@ pub fn attach(hc: Hc, speed: u8) {
         at += len;
     }
 
-    let Some((num, class, _, proto)) = iface else {
-        krn_print!("USB: device %04x:%04x is not supported\n", le16(&d, 8) as u32, le16(&d, 10) as u32);
-        return;
+    let Some((num, class, proto)) = iface else {
+        krn_print!("USB: device %04x:%04x is not supported\n", le16(d, 8) as u32, le16(d, 10) as u32);
+        return None;
     };
 
-    if control(&dev, 0x00, 9, config_value as u16, 0, &mut []).is_err() {
+    if control(dev, 0x00, 9, config_value as u16, 0, &mut []).is_err() {
         krn_print!("USB: could not configure a device\n");
-        return;
+        return None;
     }
 
     match (class, ep_int, ep_in, ep_out) {
-        (3, Some(ep), _, _) => hid::attach(dev, num, proto, ep),
-        (8, _, Some(i), Some(o)) => storage::attach(dev, i, o),
+        (9, ep, _, _) => attach_hub(*dev, index, ep),
+        (3, Some(ep), _, _) => {
+            let kind = if proto == 1 { HidKind::Keyboard } else { HidKind::Mouse };
+            let slot = hid::attach(*dev, num, kind, ep)?;
+            news(if proto == 1 { c"USB keyboard plugged in" } else { c"USB mouse plugged in" });
+            Some(Kind::Hid(slot))
+        }
+        (8, _, Some(i), Some(o)) => {
+            let n = storage::attach(*dev, i, o)?;
+            crate::base::fat::add_disk(crate::base::fat::USB + n);
+            TREE.get().drives_changed = true;
+            news(c"USB drive plugged in");
+            Some(Kind::Storage(n))
+        }
         _ => {
             krn_print!("USB: a device lacks endpoints\n");
+            None
         }
     }
 }
 
-/// The devices on the ports of a hub, not plugged in later. USB 1.1
-/// devices on USB 2.0 hubs would need split transactions, not done yet.
-fn attach_hub(hub: Dev) {
+fn attach_hub(hub: Dev, index: usize, ep: Option<Ep>) -> Option<Kind> {
     let mut desc = [0u8; 9];
 
     if control(&hub, 0xa0, 6, 0x2900, 0, &mut desc).is_err() {
         krn_print!("USB: a hub does not answer\n");
-        return;
+        return None;
     }
 
-    let ports = desc[2] as u16;
+    let ports = desc[2].min(15);
     krn_print!("USB: hub with %u ports\n", ports as u32);
 
-    for port in 1..=ports {
+    for port in 1..=ports as u16 {
         let _ = control(&hub, 0x23, 3, 8, port, &mut []); // Power
     }
 
     sleep((desc[5] as u32 * 2).max(100));
 
-    for port in 1..=ports {
-        let mut st = [0u8; 4];
+    // Its status change endpoint tells which ports changed, else they're
+    // all asked each time
+    let hid = ep.and_then(|ep| hid::attach(hub, 0, HidKind::Hub, ep));
+    let kind = Kind::Hub { ports, hid };
+    TREE.get().nodes[index].as_mut().unwrap().kind = kind;
 
-        if control(&hub, 0xa3, 0, 0, port, &mut st).is_err() || st[0] & 1 == 0 {
+    check_hub(index, usize::MAX);
+    Some(kind)
+}
+
+/// The ports of a hub with a bit in changed: what was plugged in or out
+fn check_hub(index: usize, changed: usize) {
+    let Some(Node { dev: hub, kind: Kind::Hub { ports, .. }, .. }) = TREE.get().nodes[index] else {
+        return;
+    };
+
+    for port in 1..=ports as usize {
+        if changed & (1 << port) == 0 {
             continue;
         }
 
-        let _ = control(&hub, 0x23, 3, 4, port, &mut []); // Reset
+        let p = port as u16;
+        let mut st = [0u8; 4];
 
-        let done = wait_for(500, || {
-            control(&hub, 0xa3, 0, 0, port, &mut st).is_ok() && st[0] & 0x10 == 0 && st[2] & 0x10 != 0
-        });
+        if control(&hub, 0xa3, 0, 0, p, &mut st).is_err() {
+            continue;
+        }
 
-        let _ = control(&hub, 0x23, 1, 20, port, &mut []); // Clear the reset change
-        let _ = control(&hub, 0x23, 1, 16, port, &mut []); // And the connection change
+        // Nothing new, unless everything is asked at first
+        if st[2] & 1 == 0 && changed != usize::MAX {
+            continue;
+        }
+
+        let _ = control(&hub, 0x23, 1, 16, p, &mut []); // Clear the connection change
+
+        if let Some(old) = find(hub.hc, index, port) {
+            detach(old);
+        }
+
+        if st[0] & 1 == 0 {
+            continue;
+        }
+
+        let _ = control(&hub, 0x23, 3, 4, p, &mut []); // Reset
+
+        let done = wait_for(500, || control(&hub, 0xa3, 0, 0, p, &mut st).is_ok() && st[0] & 0x10 == 0 && st[2] & 0x10 != 0);
+
+        let _ = control(&hub, 0x23, 1, 20, p, &mut []); // Clear the reset change
 
         if !done || st[0] & 2 == 0 {
             continue;
@@ -325,15 +466,15 @@ fn attach_hub(hub: Dev) {
         sleep(10);
 
         let speed = if st[1] & 2 != 0 { SPEED_LOW } else if st[1] & 4 != 0 { SPEED_HIGH } else { SPEED_FULL };
-
         krn_print!("USB: hub port %u, %s speed device\n", port as u32, speed_name(speed));
 
         if hub.speed == SPEED_HIGH && speed != SPEED_HIGH {
             krn_print!("USB: USB 1.1 devices on USB 2.0 hubs are not supported yet\n");
+            news(c"USB 1.1 devices on USB 2.0 hubs not supported");
             continue;
         }
 
-        attach(hub.hc, speed);
+        attach(hub.hc, index, port, speed);
     }
 }
 
@@ -349,8 +490,69 @@ pub fn log_port(name: &core::ffi::CStr, port: usize, speed: u8) {
     krn_print!("USB: %s port %u, %s speed device\n", name.as_ptr(), port as u32 + 1, speed_name(speed));
 }
 
-/// Find the controllers, EHCI first, which hands the USB 1.1 devices
-/// to the UHCI or OHCI controllers next to it
+/// What changed on the ports of the controllers: devices plugged in get
+/// set up, those taken out forgotten. EHCI first, which hands the USB 1.1
+/// devices to the UHCI or OHCI controllers next to it.
+fn check_ports(all: bool) {
+    for i in 0..ehci::count() {
+        for p in 0..ehci::ports(i) {
+            port_event(Hc::Ehci(i), p, ehci::check_port(i, p, all));
+        }
+    }
+
+    for i in 0..uhci::count() {
+        for p in 0..uhci::ports(i) {
+            port_event(Hc::Uhci(i), p, uhci::check_port(i, p, all));
+        }
+    }
+
+    for i in 0..ohci::count() {
+        for p in 0..ohci::ports(i) {
+            port_event(Hc::Ohci(i), p, ohci::check_port(i, p, all));
+        }
+    }
+
+    // The hubs
+    for index in 0..NODES_MAX {
+        let Some(Node { kind: Kind::Hub { hid, .. }, .. }) = TREE.get().nodes[index] else {
+            continue;
+        };
+
+        let changed = match hid {
+            Some(slot) => hid::hub_changes(slot),
+            None => usize::MAX - 1,
+        };
+
+        if changed & !1 != 0 {
+            check_hub(index, changed & !1);
+        }
+    }
+}
+
+/// None: no change. Some(None): taken out. Some(Some(speed)): a device
+/// plugged in, the port reset and ready.
+fn port_event(hc: Hc, port: usize, event: Option<Option<u8>>) {
+    let Some(speed) = event else {
+        return;
+    };
+
+    if let Some(old) = find(hc, ROOT, port) {
+        detach(old);
+    }
+
+    if let Some(speed) = speed {
+        let name = match hc {
+            Hc::Uhci(_) => c"UHCI",
+            Hc::Ohci(_) => c"OHCI",
+            Hc::Ehci(_) => c"EHCI",
+        };
+
+        log_port(name, port, speed);
+        attach(hc, ROOT, port, speed);
+    }
+}
+
+/// Find the controllers, then the devices on their ports
 pub fn krn_usb_init() {
     let b = BUFFERS.get();
     b.setup = dma_alloc(16, 16);
@@ -375,6 +577,21 @@ pub fn krn_usb_init() {
             }
         });
     }
+
+    check_ports(true);
+    TREE.get().news = None;
+    TREE.get().drives_changed = false;
+}
+
+/// Called often by the GUI, outside of interrupts: devices plugged in or
+/// taken out. Returns what happened, and if the drives changed.
+pub fn krn_usb_hotplug() -> (Option<&'static core::ffi::CStr>, bool) {
+    check_ports(false);
+
+    let t = TREE.get();
+    let result = (t.news.take(), t.drives_changed);
+    t.drives_changed = false;
+    result
 }
 
 /// On each timer tick: the keyboards and mice

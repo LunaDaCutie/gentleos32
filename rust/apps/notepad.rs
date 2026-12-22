@@ -333,7 +333,7 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 
     // F12: Save as, like on Windows (Ctrl+Shift+S is the serial mouse)
     if event.key_code() == code::F12 {
-        if crate::base::fat::count() == 0 {
+        if crate::base::fat::drives() == 0 {
             crate::status!(c"Not saved: no FAT disk found");
         } else {
             super::files::save_dialog(a.file_name.as_bytes(), super::files::SaveFor::Notepad);
@@ -442,7 +442,7 @@ fn start_save(a: &mut State) {
     if a.file_vol >= 0 {
         let name = a.file_name;
         save(a, a.file_vol as usize, a.file_dir, name.as_bytes());
-    } else if fat::count() == 0 {
+    } else if fat::drives() == 0 {
         unsafe { crate::status!(c"Not saved: no FAT disk found") };
     } else {
         unsafe { super::files::save_dialog(a.file_name.as_bytes(), super::files::SaveFor::Notepad) };

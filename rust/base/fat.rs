@@ -18,7 +18,7 @@ use crate::krn_print;
 use crate::os::AppState;
 
 const SECTOR: usize = 512;
-pub const VOLUMES_MAX: usize = 8;
+pub const VOLUMES_MAX: usize = 16;
 pub const NAME_MAX: usize = 63;
 
 pub const ATTR_DIR: u8 = 0x10;
@@ -106,8 +106,27 @@ fn le32(b: &[u8], at: usize) -> u32 {
     le16(b, at) | le16(b, at + 2) << 16
 }
 
+/// The number of volume slots, some of them for drives taken out
 pub fn count() -> usize {
     VOLUMES.get().count
+}
+
+/// The disk number of a volume whose drive was taken out. Its slot is
+/// kept, so the volume numbers apps keep don't point to another drive.
+const GONE: usize = usize::MAX;
+
+pub fn present(index: usize) -> bool {
+    index < count() && VOLUMES.get().list[index].disk != GONE
+}
+
+/// The number of drives there now
+pub fn drives() -> usize {
+    (0..count()).filter(|&i| present(i)).count()
+}
+
+/// The volume number of the nth drive there now
+pub fn nth(n: usize) -> usize {
+    (0..count()).filter(|&i| present(i)).nth(n).unwrap_or(0)
 }
 
 pub fn volume(index: usize) -> Volume {
@@ -198,16 +217,40 @@ fn parse_boot_sector(disk: usize, start: u32, b: &[u8; SECTOR]) -> Option<Volume
 fn add_volume(v: Volume) {
     let vols = VOLUMES.get();
 
-    if vols.count == VOLUMES_MAX {
+    // A new slot, or the slot of a drive taken out when there's none left
+    let slot = if vols.count < VOLUMES_MAX {
+        vols.count
+    } else if let Some(i) = (0..VOLUMES_MAX).find(|&i| vols.list[i].disk == GONE) {
+        i
+    } else {
         return;
-    }
+    };
 
+    // The floppy is A:, the others get the first letter free from C:
+    let used = |l: u8| vols.list[..vols.count].iter().any(|x| x.disk != GONE && x.letter == l);
     let mut v = v;
-    // The floppy is A:, the hard disks from C:
-    let hard = vols.list[..vols.count].iter().filter(|x| x.disk != FLOPPY).count();
-    v.letter = if v.disk == FLOPPY { b'A' } else { b'C' + hard as u8 };
-    vols.list[vols.count] = v;
-    vols.count += 1;
+    v.letter = if v.disk == FLOPPY { b'A' } else { (b'C'..=b'Z').find(|&l| !used(l)).unwrap_or(b'Z') };
+
+    vols.list[slot] = v;
+    vols.free_hint[slot] = 0;
+    vols.fsinfo_done[slot] = false;
+    vols.count = vols.count.max(slot + 1);
+}
+
+/// Add the volumes of a disk plugged in
+pub fn add_disk(disk: usize) {
+    VOLUMES.get().fat_disk = GONE;
+    scan_disk(disk);
+}
+
+/// Forget the volumes of a disk taken out
+pub fn remove_disk(disk: usize) {
+    let vols = VOLUMES.get();
+    vols.fat_disk = GONE;
+
+    for v in vols.list[..vols.count].iter_mut().filter(|v| v.disk == disk) {
+        v.disk = GONE;
+    }
 }
 
 /// Partition types which hold a FAT volume
@@ -1201,7 +1244,9 @@ pub fn fat_init() {
     }
 
     for disk in 0..usb::storage::count() {
-        scan_disk(USB + disk);
+        if usb::storage::present(disk) {
+            scan_disk(USB + disk);
+        }
     }
 
     let vols = VOLUMES.get();

@@ -2,6 +2,20 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.6b - 2026-12-22
+
+### Added
+
+- USB hot plug: keyboards, mice, drives and hubs can be plugged in and
+  taken out while GentleOS runs. The status bar says what happened, and
+  Files updates its list of drives
+- Drives keep their letters when another one is taken out, and a new
+  drive gets the first letter free
+
+### Changed
+
+- The boot floppy is no longer a size limit for the system
+
 ## R0.0.6a - 2026-12-22
 
 ### Added

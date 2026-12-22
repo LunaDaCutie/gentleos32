@@ -7,7 +7,7 @@
 // or mouse, then one for the control and bulk transfers, which this runs
 // one at a time and waits for.
 
-use super::{dma_alloc, log_port, phys, rd, sleep, wait_for, wr, Dev, Ep, Hc, SPEED_FULL, SPEED_LOW};
+use super::{dma_alloc, phys, rd, sleep, wait_for, wr, Dev, Ep, SPEED_FULL, SPEED_LOW};
 use crate::kernel::cpu::{inw, outl, outw};
 use crate::kernel::pci::PciDev;
 use crate::krn_print;
@@ -32,6 +32,8 @@ const CMD_CF: u16 = 1 << 6;
 const CMD_MAXP: u16 = 1 << 7;
 
 const PORT_CCS: u16 = 1 << 0;
+const PORT_CSC: u16 = 1 << 1;
+const PORT_PEDC: u16 = 1 << 3;
 const PORT_PE: u16 = 1 << 2;
 const PORT_LSDA: u16 = 1 << 8;
 const PORT_PR: u16 = 1 << 9;
@@ -58,8 +60,9 @@ struct Ctl {
     qh_int: [*mut u32; INTS],
     td_int: [*mut u32; INTS],
     toggle_int: [bool; INTS],
-    ints: usize,
+    used_int: [bool; INTS],
     tds: *mut u32,
+    ports: usize,
 }
 
 struct Ctls {
@@ -224,18 +227,48 @@ fn arm_int(c: &Ctl, slot: usize) {
 
 pub fn int_add(i: usize, dev: &Dev, ep: u8, mps: u16, buf: *mut u8) -> Option<usize> {
     let c = &mut CTLS.get().list[i];
-
-    if c.ints == INTS {
-        return None;
-    }
-
-    let slot = c.ints;
+    let slot = c.used_int.iter().position(|&u| !u)?;
     let t = c.td_int[slot];
     set_td(t, TERMINATE, status(dev, false), token(PID_IN, dev, ep, false, mps as usize), phys(buf));
     c.toggle_int[slot] = false;
-    c.ints += 1;
+    c.used_int[slot] = true;
     arm_int(c, slot);
     Some(slot)
+}
+
+pub fn int_remove(i: usize, slot: usize) {
+    let c = &mut CTLS.get().list[i];
+    wr(unsafe { c.qh_int[slot].add(1) }, TERMINATE);
+    wr(unsafe { c.td_int[slot].add(1) }, 0);
+    c.used_int[slot] = false;
+}
+
+pub fn count() -> usize {
+    CTLS.get().count
+}
+
+pub fn ports(i: usize) -> usize {
+    CTLS.get().list[i].ports
+}
+
+/// What changed on a port, or what's on it when all: see usb::port_event
+pub fn check_port(i: usize, port: usize, all: bool) -> Option<Option<u8>> {
+    let io = CTLS.get().list[i].io;
+    let reg = io + PORTSC + 2 * port as u16;
+    let st = inw(reg);
+
+    if st & PORT_CSC == 0 && !all {
+        return None;
+    }
+
+    // Writing the change bits back clears them
+    outw(st & (PORT_CSC | PORT_PEDC | PORT_PE), reg);
+
+    if st & PORT_CCS == 0 {
+        return Some(None);
+    }
+
+    Some(reset_port(io, port))
 }
 
 /// A report, if one came in, and the TD again for the next
@@ -330,7 +363,7 @@ pub fn init(d: PciDev) {
     c.io = io;
     c.tds = tds;
     c.qh_async = unsafe { qhs.add(4 * INTS) };
-    c.ints = 0;
+    c.used_int = [false; INTS];
 
     // Each frame: the QHs of the keyboards and mice, then the async one
     for k in 0..INTS {
@@ -358,16 +391,15 @@ pub fn init(d: PciDev) {
     krn_print!("USB: UHCI at %04x\n", io as u32);
 
     // Two ports, or more where the bit that always reads 1 says so
-    for port in 0..8 {
-        let st = inw(io + PORTSC + 2 * port as u16);
+    c.ports = 2;
 
-        if port >= 2 && (st == 0xffff || st & 0x80 == 0) {
+    while c.ports < 8 {
+        let st = inw(io + PORTSC + 2 * c.ports as u16);
+
+        if st == 0xffff || st & 0x80 == 0 {
             break;
         }
 
-        if let Some(speed) = reset_port(io, port) {
-            log_port(c"UHCI", port, speed);
-            super::attach(Hc::Uhci(i), speed);
-        }
+        c.ports += 1;
     }
 }
