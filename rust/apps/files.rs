@@ -76,11 +76,54 @@ struct State {
 
     last_click: (i32, u32),
     mode: Mode,
+    save_for: SaveFor,
     /// The name typed, and the one of the entry being renamed or deleted
     input: Text<48>,
     target: Text<72>,
     label: Text<72>,
     right_label: Text<16>,
+}
+
+/// The app the Save dialog saves for
+#[derive(Clone, Copy, PartialEq)]
+pub enum SaveFor {
+    Notepad,
+    Write,
+}
+
+/// The extension of a file name, in lowercase
+fn extension(name: &[u8]) -> Option<&'static [u8]> {
+    let dot = name.iter().rposition(|&c| c == b'.')?;
+    let ext = &name[dot + 1..];
+
+    [b"md".as_slice(), b"csv", b"txt"].into_iter().find(|e| ext.eq_ignore_ascii_case(e))
+}
+
+/// Save text to a file, with CR LF line ends like DOS and Windows
+pub fn save_text(vol: usize, dir: u32, name: &[u8], text: &[u8]) -> Result<(), &'static str> {
+    let size = text.len() + text.iter().filter(|&&c| c == b'\n').count();
+    let buf = unsafe { heap_alloc(size.max(1), c"Saved file".as_ptr() as *const u8, 0) };
+
+    if buf.is_null() {
+        return Err("Not enough memory");
+    }
+
+    let data = unsafe { core::slice::from_raw_parts_mut(buf, size) };
+    let mut n = 0;
+
+    for &c in text {
+        if c == b'\n' {
+            data[n] = b'\r';
+            n += 1;
+        }
+
+        data[n] = c;
+        n += 1;
+    }
+
+    let result = fat::write_file(vol, dir, name, data);
+    unsafe { heap_free(buf) };
+    result
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -281,13 +324,18 @@ fn finish(a: &mut State) {
         Mode::Rename => report(fat::rename(vol, dir, a.target.as_bytes(), name), "Renamed"),
         Mode::Delete => report(fat::delete(vol, dir, a.target.as_bytes()), "Deleted"),
         Mode::Save => {
-            if !notepad::save_as(vol, dir, name) {
+            let (saved, app) = match a.save_for {
+                SaveFor::Notepad => (notepad::save_as(vol, dir, name), &notepad::app_notepad),
+                SaveFor::Write => (super::write::save_as(vol, dir, name), &super::write::app_write),
+            };
+
+            if !saved {
                 return;
             }
 
             set_mode(a, Mode::Browse);
             unsafe { refresh() };
-            unsafe { gui_launch_app(notepad::app_notepad.get()) };
+            unsafe { gui_launch_app(app.get()) };
             return;
         }
         Mode::Browse => {}
@@ -299,7 +347,7 @@ fn finish(a: &mut State) {
 }
 
 /// Open Files as the Save dialog of Notepad, with a name to start from
-pub unsafe fn save_dialog(name: &[u8]) {
+pub unsafe fn save_dialog(name: &[u8], save_for: SaveFor) {
     gui_launch_app(app_files.get());
 
     if !STATE.is_open() {
@@ -307,6 +355,7 @@ pub unsafe fn save_dialog(name: &[u8]) {
     }
 
     let a = STATE.get();
+    a.save_for = save_for;
     a.input.clear();
     name.iter().take(INPUT_MAX).for_each(|&c| a.input.push(c));
     set_mode(a, Mode::Save);
@@ -412,7 +461,14 @@ fn open_file(e: &DirEntry) {
         unsafe { crate::status!(c"%s is not a text file", e.name.as_ptr()) };
     } else {
         let dir = if a.depth == 0 { 0 } else { a.dirs[a.depth - 1] };
-        unsafe { notepad::open_text(name, data, a.vol as usize, dir) };
+        let vol = a.vol as usize;
+
+        unsafe {
+            match extension(name) {
+                Some(b"md") => super::write::open_text(name, data, vol, dir),
+                _ => notepad::open_text(name, data, vol, dir),
+            }
+        }
     }
 
     unsafe { heap_free(buf) };
@@ -620,6 +676,7 @@ unsafe extern "C" fn init_app() -> i32 {
     a.count = 0;
     a.last_click = (-1, 0);
     a.mode = Mode::Browse;
+    a.save_for = SaveFor::Notepad;
     a.input.clear();
     a.target.clear();
     a.label.clear();

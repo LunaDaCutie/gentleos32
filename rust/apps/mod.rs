@@ -37,4 +37,5 @@ pub mod snake;
 pub mod sounds;
 pub mod sudoku;
 pub mod tetris;
+pub mod write;
 pub mod wallpaper;

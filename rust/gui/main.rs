@@ -27,7 +27,7 @@ use core::ptr::null_mut;
 const UART_MODE_MOUSE: i32 = 1;
 
 /// The apps in the launcher, in this order
-static APPS: [&AppState<App>; 25] = [
+static APPS: [&AppState<App>; 26] = [
     &about::app_about,
     &clock::app_clock,
     &calendar::app_calendar,
@@ -53,6 +53,7 @@ static APPS: [&AppState<App>; 25] = [
     &racer::app_racer,
     &life::app_life,
     &files::app_files,
+    &write::app_write,
 ];
 
 pub fn app_count() -> usize {

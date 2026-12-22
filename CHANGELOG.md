@@ -2,6 +2,15 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.3a - 2026-12-22
+
+### Added
+
+- Write, a simple word processor. Lines wrap at words, Ctrl+H makes a
+  heading and Ctrl+B bold text, and it counts pages and words. Its files
+  are Markdown (.md), so other editors open them too, and Files opens
+  them in Write
+
 ## R0.0.2b - 2026-12-21
 
 ### Added

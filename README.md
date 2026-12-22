@@ -79,6 +79,15 @@ tools/mkfatimg.py --fat 16 --size 32 --mbr disk.img some/folder
 qemu-system-i386 -fda gentleos32-disk.img -hda disk.img -boot a
 ```
 
+## Write
+
+A simple word processor, the first app of the office suite. Lines wrap
+at words, Ctrl+H turns a line into a heading and Ctrl+B makes bold text.
+It shows the page and the number of words, and saves Markdown (.md)
+files through the Save dialog in Files.
+
+<img src="docs/write.png" width="400" alt="Write with a heading, bold text and a wrapped paragraph">
+
 ## Life, written in Rust
 
 Conway's Game of Life, the first app with Rust code. GentleOS/32 Rust Edition is now
@@ -102,7 +111,7 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 88.0% | 535.1 KB |
+| Rust | 88.1% | 539.9 KB |
 | Python | 4.9% | 29.9 KB |
 | Assembly | 3.3% | 20.2 KB |
 | C | 2.0% | 12.3 KB |
@@ -112,7 +121,7 @@ rustup target add i586-unknown-linux-gnu
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 608 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 613 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

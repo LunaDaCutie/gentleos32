@@ -333,7 +333,7 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 
     if event.key_mods() & KEY_MOD_CTRL != 0 {
         match event.key_code() {
-            code::S if event.key_mods() & KEY_MOD_SHIFT != 0 => super::files::save_dialog(a.file_name.as_bytes()),
+            code::S if event.key_mods() & KEY_MOD_SHIFT != 0 => super::files::save_dialog(a.file_name.as_bytes(), super::files::SaveFor::Notepad),
             code::S => start_save(a),
             code::O => {
                 gui_launch_app(super::files::app_files.get());
@@ -435,7 +435,7 @@ fn start_save(a: &mut State) {
     } else if fat::count() == 0 {
         unsafe { crate::status!(c"Not saved: no FAT disk found") };
     } else {
-        unsafe { super::files::save_dialog(a.file_name.as_bytes()) };
+        unsafe { super::files::save_dialog(a.file_name.as_bytes(), super::files::SaveFor::Notepad) };
     }
 }
 
