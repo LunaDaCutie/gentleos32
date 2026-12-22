@@ -100,8 +100,12 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
     a.win.text_at(PADDING, HINT_Y, font_8x8(), c"Rust Edition logo, top left", t.title_inact_fg, t.widget_bg);
 
     let si = crate::os::system_info();
-    let colors = if si.fb_planar != 0 { 16 } else { 1u32 << si.fb_bpp };
-    let mode = crate::text!(32, "Screen: {}x{}, {} colors", si.fb_width, si.fb_height, colors);
+    let mode = match si.fb_bpp {
+        4 | 8 => crate::text!(40, "Screen: {}x{}, {} colors", si.fb_width, si.fb_height, 1u32 << si.fb_bpp),
+        15 => crate::text!(40, "Screen: {}x{}, 32768 colors", si.fb_width, si.fb_height),
+        16 => crate::text!(40, "Screen: {}x{}, 65536 colors", si.fb_width, si.fb_height),
+        _ => crate::text!(40, "Screen: {}x{}, 16.7M colors", si.fb_width, si.fb_height),
+    };
     a.win.text_at(PADDING, DISPLAY_Y, font_8x8(), c"Display", t.widget_fg, t.widget_bg);
     a.win.text_at(PADDING, MODE_Y, font_8x8(), mode.as_cstr(), t.widget_fg, t.widget_bg);
     a.win.text_at(PADDING, MODE_HINT_Y, font_8x8(), c"Restart, press M while booting", t.title_inact_fg, t.widget_bg);

@@ -15,7 +15,8 @@ use super::wm::{gui_wm_render_desktop_region, wm_container};
 use super::{fb_planar, theme, Bitmap, Point, Rect, Size, Surface};
 use crate::base::heap::heap_alloc;
 use crate::kernel::event::Event;
-use crate::kernel::vga::{latch_write, set_bit_mask, set_logic_op, set_write_planes};
+use crate::kernel::vga::{direct_color, latch_write, set_bit_mask, set_logic_op, set_write_planes, PIXELS, PIXELS_CHANGED};
+use core::sync::atomic::Ordering;
 use crate::os::{system_info, AppState};
 use core::ptr::{copy_nonoverlapping, null_mut, write_bytes};
 
@@ -27,8 +28,13 @@ const DIRTY_RECTS_MAX: usize = 8;
 const EMPTY_SURFACE: Surface = Surface { size: Size { width: 0, height: 0 }, pitch: 0, pixels: null_mut() };
 
 struct Fb {
-    /// The video memory
+    /// The video memory. With more than 256 colors, a copy of the screen
+    /// with one byte per pixel, turned into pixels of the video memory by
+    /// show.
     vram: Surface,
+    /// The video memory with more than 256 colors, and its bytes per pixel
+    direct: Surface,
+    direct_bytes: i32,
     /// The buffer, with 256 colors
     linear: Surface,
     screen: Rect,
@@ -38,6 +44,8 @@ struct Fb {
 
 static FB: AppState<Fb> = AppState::new(Fb {
     vram: EMPTY_SURFACE,
+    direct: EMPTY_SURFACE,
+    direct_bytes: 0,
     linear: EMPTY_SURFACE,
     screen: Rect::new(0, 0, 0, 0),
     dirty: [Rect::new(0, 0, 0, 0); DIRTY_RECTS_MAX],
@@ -159,6 +167,65 @@ fn draw_outline(rect: Rect) {
         planar_xor_corners(rect);
     } else {
         unsafe { gui_surface_draw_border(&mut FB.get().vram, rect, theme().border) };
+
+        let (x, y, w, h) = (rect.x, rect.y, rect.width, rect.height);
+        show(Rect::new(x, y, w, 1));
+        show(Rect::new(x, y + h - 1, w, 1));
+        show(Rect::new(x, y, 1, h));
+        show(Rect::new(x + w - 1, y, 1, h));
+    }
+}
+
+/// With more than 256 colors: turn a part of the copy of the screen into
+/// pixels of the video memory
+fn show(rect: Rect) {
+    let fb = FB.get();
+
+    if fb.direct_bytes == 0 {
+        return;
+    }
+
+    let rect = rect.clip(fb.screen);
+    let lut = PIXELS.get();
+    let (w, bytes) = (rect.width as usize, fb.direct_bytes as usize);
+
+    for y in rect.y..rect.y + rect.height {
+        unsafe {
+            let src = fb.vram.pixels.add((y * fb.vram.pitch + rect.x) as usize);
+            let dst = fb.direct.pixels.add((y * fb.direct.pitch) as usize + rect.x as usize * bytes);
+
+            match bytes {
+                2 => {
+                    let dst = dst as *mut u16;
+
+                    for i in 0..w {
+                        *dst.add(i) = lut[*src.add(i) as usize] as u16;
+                    }
+                }
+                3 => {
+                    for i in 0..w {
+                        let v = lut[*src.add(i) as usize];
+                        *dst.add(i * 3) = v as u8;
+                        *dst.add(i * 3 + 1) = (v >> 8) as u8;
+                        *dst.add(i * 3 + 2) = (v >> 16) as u8;
+                    }
+                }
+                _ => {
+                    let dst = dst as *mut u32;
+
+                    for i in 0..w {
+                        *dst.add(i) = lut[*src.add(i) as usize];
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The colors changed: all of the screen has to be shown again
+fn show_new_colors() {
+    if FB.get().direct_bytes != 0 && PIXELS_CHANGED.swap(false, Ordering::SeqCst) {
+        show(FB.get().screen);
     }
 }
 
@@ -168,6 +235,7 @@ pub fn gui_fb_flush() {
     let fb = FB.get();
 
     if fb.dirty_count == 0 {
+        show_new_colors();
         return;
     }
 
@@ -185,6 +253,7 @@ pub fn gui_fb_flush() {
 
     pointer_draw();
     drag_draw_outline();
+    show_new_colors();
 }
 
 fn copy_to_vram(rect: Rect) {
@@ -193,6 +262,7 @@ fn copy_to_vram(rect: Rect) {
     } else {
         let fb = FB.get();
         unsafe { gui_surface_copy(&mut fb.vram, rect.x, rect.y, &mut fb.linear, rect) };
+        show(rect);
     }
 }
 
@@ -203,6 +273,8 @@ pub fn gui_fb_present(rect: Rect) {
     if !rect.is_empty() {
         copy_to_vram(rect);
     }
+
+    show_new_colors();
 }
 
 pub fn gui_fb_init() {
@@ -215,6 +287,13 @@ pub fn gui_fb_init() {
 
     fb.screen = Rect::new(0, 0, size.width, size.height);
     fb.vram = Surface { size, pitch: si.fb_pitch, pixels: si.fb_addr };
+
+    if direct_color() {
+        fb.direct = fb.vram;
+        fb.direct_bytes = (si.fb_bpp + 7) / 8;
+        let pixels = unsafe { heap_alloc((size.width * size.height) as usize, c"screen copy".as_ptr() as _, 1) };
+        fb.vram = Surface { size, pitch: size.width, pixels };
+    }
 
     if !fb_planar() {
         let pixels = unsafe { heap_alloc((size.width * size.height) as usize, c"linear pixels".as_ptr() as _, 1) };
@@ -564,6 +643,7 @@ fn pointer_draw() {
         planar_draw_pointer(r.x, r.y);
     } else {
         unsafe { gui_surface_draw_bitmap(&mut FB.get().vram, r.x, r.y, &BITMAP_POINTER, 0) };
+        show(r);
     }
 }
 

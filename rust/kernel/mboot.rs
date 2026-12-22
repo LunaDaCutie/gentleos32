@@ -26,9 +26,12 @@ pub struct MbootInfo {
     fb_width: u32,
     fb_height: u32,
     fb_bpp: u8,
+    fb_type: u8,
+    /// Position and size of red, green and blue
+    fb_rgb: [u8; 6],
 }
 
-const _: () = assert!(core::mem::size_of::<MbootInfo>() == 0x6d);
+const _: () = assert!(core::mem::size_of::<MbootInfo>() == 0x74);
 
 /// mboot_mod_st in include/boot.h
 #[repr(C, packed)]
@@ -117,7 +120,8 @@ pub extern "C" fn krn_mboot_init() {
         si.fb_height = m.fb_height as i32;
         si.fb_pitch = m.fb_pitch as i32;
         si.fb_bpp = m.fb_bpp as i32;
-        si.fb_planar = (m.fb_bpp != 8) as i32;
+        si.fb_planar = 0;
+        si.fb_rgb = m.fb_rgb;
         si.fb_fields_valid = 1;
     }
 

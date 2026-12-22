@@ -34,6 +34,15 @@ for 10 seconds.
 
 <img src="docs/boot.png" width="400" alt="Boot screen with the rainbow logo">
 
+## Screen modes
+
+GentleOS starts in 640x480 with 16 colors, which works on any VGA card. Press
+**M** while it loads to pick a resolution, up to what the graphics card offers
+(1920x1080 and more), then 256, 65536 or 16.7 million colors. The choice is
+saved, and Settings shows it.
+
+<img src="docs/fullhd.png" width="600" alt="The desktop at 1920x1080 in 16.7 million colors">
+
 ## Wallpapers
 
 Every wallpaper changes the colors of the whole OS. Pick one in **Apps > Wallpaper**.
@@ -176,17 +185,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.4% | 691.4 KB |
+| Rust | 89.1% | 697.7 KB |
 | Python | 4.7% | 36.6 KB |
-| Assembly | 2.7% | 20.6 KB |
-| C | 1.8% | 14.0 KB |
+| Assembly | 2.6% | 20.6 KB |
+| C | 2.3% | 17.9 KB |
 | Makefile | 0.6% | 4.8 KB |
 | HTML | 0.5% | 3.7 KB |
 | Perl | 0.2% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 773 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 783 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

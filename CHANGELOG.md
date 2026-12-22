@@ -2,6 +2,21 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.7a - 2026-12-22
+
+### Added
+
+- Screen modes with 65536 and 16.7 million colors, so resolutions which
+  graphics cards only offer that way work too, like 1920x1080. The screen
+  is still drawn with 256 colors at a time, and turned into the card's
+  pixels when shown
+- The boot menu asks for the resolution, then the colors, and lists up to
+  30 resolutions in two columns
+
+### Fixed
+
+- The moon and sun of the wallpapers stay round on wide screens
+
 ## R0.0.6b - 2026-12-22
 
 ### Added

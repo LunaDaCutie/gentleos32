@@ -428,8 +428,9 @@ fn grid_color(layer: &Layer, x: i32, y: i32) -> u8 {
 }
 
 /// The index of the scene color, the threshold comes from the dither matrix
-fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], x: i32, y: i32, threshold: i32) -> usize {
-    let dx = x - w.disc_x;
+/// dx is the distance to the disc in scene pixels of the height, so that it
+/// stays round on wide screens
+fn scene_color(w: &Wallpaper, tops: &[[i16; SCENE_WIDTH as usize]; LAYERS_MAX], x: i32, y: i32, dx: i32, threshold: i32) -> usize {
     let dy = y - w.disc_y;
     let dist = dx * dx + dy * dy;
     let mut level = y * (SKY_STEPS * LEVELS) / w.horizon;
@@ -582,6 +583,7 @@ pub unsafe fn gui_wallpaper_draw_row(dst: *mut u8, x: i32, y: i32, count: i32, s
     let w = current();
     let s = STATE.get();
     let scene_y = y * SCENE_HEIGHT / size.height;
+    let disc_x = w.disc_x * size.width / SCENE_WIDTH;
     let row = core::slice::from_raw_parts_mut(dst, count.max(0) as usize);
 
     for (i, px) in row.iter_mut().enumerate() {
@@ -589,7 +591,9 @@ pub unsafe fn gui_wallpaper_draw_row(dst: *mut u8, x: i32, y: i32, count: i32, s
         let scene_x = x * SCENE_WIDTH / size.width;
         let threshold = DITHER[(y & 7) as usize][(x & 7) as usize] as i32;
 
-        *px = COLOR_SLOTS[scene_color(w, &s.layer_tops, scene_x, scene_y, threshold)];
+        let dx = (x - disc_x) * SCENE_HEIGHT / size.height;
+
+        *px = COLOR_SLOTS[scene_color(w, &s.layer_tops, scene_x, scene_y, dx, threshold)];
     }
 
     if gui_logo_visible == 0 || size.width < LOGO_MIN_WIDTH || y < LOGO_Y || y >= LOGO_Y + LOGO_H as i32 {

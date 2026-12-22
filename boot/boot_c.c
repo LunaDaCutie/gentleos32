@@ -32,19 +32,31 @@ extern int vbe_load_ctrl_info(vbe_ctrl_info_st *buf);
 extern int vbe_load_mode_info(uint16_t mode, vbe_mode_info_st *buf);
 extern int vbe_set_mode(uint16_t mode);
 
+/* One color depth of a resolution: 256 colors, 65536 or 16.7 million */
 typedef struct {
     uint16_t number;
-    uint16_t width;
-    uint16_t height;
     uint16_t pitch;
     unsigned int fb_addr;
+    uint8_t bpp;
+    /* VBE order: red size, red position, green..., blue... */
+    uint8_t rgb[6];
+    uint8_t pad;
+} vbe_depth_st;
+
+typedef struct {
+    uint16_t width;
+    uint16_t height;
+    vbe_depth_st depth[3];
 } vbe_mode_st;
 
 enum {
     MENU_WAIT_TICKS = 16,
-    VBE_MODES_MAX = 15,
+    VBE_MODES_MAX = 30,
     VBE_MODE_NUMBERS_MAX = 255,
+    DEPTHS = 3,
 };
+
+static const char *DEPTH_NAMES[DEPTHS] = { "256 colors", "65536 colors", "16.7 million colors" };
 
 enum {
     STAGE2_START_LBA = 2,
@@ -84,6 +96,7 @@ static mboot_mod_st mboot_mods[2];
 static struct {
     int uart_mode;
     int video_mode;
+    int video_depth;
 } kernel_config = { 0 };
 
 static void
@@ -205,7 +218,8 @@ load_vbe_modes(void)
     vbe_mode_info_st *vmi = vbe_mode_info;
     vbe_ctrl_info_st *vci = vbe_ctrl_info;
     vbe_mode_st *mode;
-    int i, count = 0;
+    vbe_depth_st *depth;
+    int i, j, d, count = 0;
 
     if (!vbe_load_ctrl_info(vci)) {
         return 0;
@@ -228,8 +242,19 @@ load_vbe_modes(void)
             continue;
         }
 
-        /* Keep only supported modes with 8-bit packed-pixel linear framebuffer */
-        if ((vmi->attrs & 0x81) != 0x81 || vmi->memory_model != 0x04 || vmi->bpp != 8) {
+        /* Keep only supported modes with a linear framebuffer */
+        if ((vmi->attrs & 0x81) != 0x81) {
+            continue;
+        }
+
+        /* 256 colors with a palette, or direct colors of 15 to 32 bits */
+        if (vmi->memory_model == 0x04 && vmi->bpp == 8) {
+            d = 0;
+        } else if (vmi->memory_model == 0x06 && (vmi->bpp == 15 || vmi->bpp == 16)) {
+            d = 1;
+        } else if (vmi->memory_model == 0x06 && (vmi->bpp == 24 || vmi->bpp == 32)) {
+            d = 2;
+        } else {
             continue;
         }
 
@@ -238,18 +263,42 @@ load_vbe_modes(void)
             continue;
         }
 
-        mode = &vbe_modes[count];
-        mode->number = vmn[i];
-        mode->width = vmi->width;
-        mode->height = vmi->height;
-        mode->pitch = (vci->version >= 0x0300 && vmi->lin_pitch != 0)
+        /* The resolution, new or already listed */
+        for (j = 0; j < count; ++j) {
+            if (vbe_modes[j].width == vmi->width && vbe_modes[j].height == vmi->height) {
+                break;
+            }
+        }
+
+        if (j == count) {
+            if (count >= VBE_MODES_MAX) {
+                continue;
+            }
+
+            mode = &vbe_modes[count++];
+            for (d = 0; d < DEPTHS; ++d) {
+                mode->depth[d].number = 0;
+            }
+
+            mode->width = vmi->width;
+            mode->height = vmi->height;
+        }
+
+        /* 16 bits are preferred to 15, and 32 to 24 */
+        d = vmi->memory_model == 0x04 ? 0 : vmi->bpp <= 16 ? 1 : 2;
+        depth = &vbe_modes[j].depth[d];
+
+        if (depth->number != 0 && depth->bpp >= vmi->bpp) {
+            continue;
+        }
+
+        depth->number = vmn[i];
+        depth->bpp = vmi->bpp;
+        depth->pitch = (vci->version >= 0x0300 && vmi->lin_pitch != 0)
             ? vmi->lin_pitch : vmi->pitch;
-        mode->fb_addr = vmi->fb_addr;
-
-        ++count;
-
-        if (count >= VBE_MODES_MAX) {
-            break;
+        depth->fb_addr = vmi->fb_addr;
+        for (d = 0; d < 6; ++d) {
+            depth->rgb[d] = vmi->color_fields[d];
         }
     }
 
@@ -268,6 +317,12 @@ load_vbe_modes(void)
     }
 
     return count;
+}
+
+static int
+digits(uint16_t n)
+{
+    return n >= 10000 ? 5 : n >= 1000 ? 4 : n >= 100 ? 3 : n >= 10 ? 2 : 1;
 }
 
 static char
@@ -303,15 +358,18 @@ save_video_mode(uint16_t mode)
     }
 }
 
-/* The menu index (0 for 640x480x16) of the saved mode, or 0 */
+/* The menu index (0 for 640x480x16) of the saved mode, or 0, and its depth */
 static int
-find_saved_mode(int vbe_mode_count)
+find_saved_mode(int vbe_mode_count, int *depth)
 {
-    int i;
+    int i, d;
 
     for (i = 0; i < vbe_mode_count; ++i) {
-        if (vbe_modes[i].number == saved_video_mode) {
-            return i + 1;
+        for (d = 0; d < DEPTHS; ++d) {
+            if (vbe_modes[i].depth[d].number != 0 && vbe_modes[i].depth[d].number == saved_video_mode) {
+                *depth = d;
+                return i + 1;
+            }
         }
     }
 
@@ -319,29 +377,65 @@ find_saved_mode(int vbe_mode_count)
 }
 
 static void
-enable_vbe_mode(int index)
+enable_vbe_mode(int index, int d)
 {
     vbe_mode_st *mode = &vbe_modes[index];
+    vbe_depth_st *depth = &mode->depth[d];
 
-    if (!vbe_set_mode(mode->number)) {
+    if (!vbe_set_mode(depth->number)) {
         print_str("\r\nFailed to enable the selected video mode\r\n");
         return;
     }
 
     mboot_info.flags |= MBOOT_FLAG_FRAMEBUFFER;
-    mboot_info.fb_addr = (uint8_t *)mode->fb_addr;
-    mboot_info.fb_pitch = mode->pitch;
+    mboot_info.fb_addr = (uint8_t *)depth->fb_addr;
+    mboot_info.fb_pitch = depth->pitch;
     mboot_info.fb_width = mode->width;
     mboot_info.fb_height = mode->height;
-    mboot_info.fb_bpp = 8;
+    mboot_info.fb_bpp = depth->bpp;
+    mboot_info.fb_type = depth->bpp == 8 ? 0 : 1;
+    mboot_info.fb_red_size = depth->rgb[0];
+    mboot_info.fb_red_pos = depth->rgb[1];
+    mboot_info.fb_green_size = depth->rgb[2];
+    mboot_info.fb_green_pos = depth->rgb[3];
+    mboot_info.fb_blue_size = depth->rgb[4];
+    mboot_info.fb_blue_pos = depth->rgb[5];
 
     return;
+}
+
+/* The colors of a resolution, when it has more than one */
+static int
+select_depth(vbe_mode_st *mode, int current)
+{
+    int d, n = 0, key_of[DEPTHS];
+
+    for (d = 0; d < DEPTHS; ++d) {
+        if (mode->depth[d].number != 0) {
+            key_of[n++] = d;
+        }
+    }
+
+    if (n == 1) {
+        return key_of[0];
+    }
+
+    print_str("\r\nColors:\r\n\r\n");
+
+    for (d = 0; d < n; ++d) {
+        print_char(menu_key(d));
+        print_str(": ");
+        print_str(DEPTH_NAMES[key_of[d]]);
+        print_str(key_of[d] == current ? " (current)\r\n" : "\r\n");
+    }
+
+    return key_of[select_menu_item(n)];
 }
 
 static void
 show_vbe_menu(void)
 {
-    int i, vbe_mode_count;
+    int i, r, c, rows, len, vbe_mode_count, current, current_depth = 0;
 
     vbe_mode_count = load_vbe_modes();
 
@@ -350,22 +444,57 @@ show_vbe_menu(void)
         return;
     }
 
-    print_str("\r\nAvailable video modes:\r\n\r\n");
-    print_str("0: 640x480x16");
-    print_str(find_saved_mode(vbe_mode_count) == 0 ? " (current)\r\n" : "\r\n");
+    current = find_saved_mode(vbe_mode_count, &current_depth);
 
-    for (i = 0; i < vbe_mode_count; ++i) {
-        print_char(menu_key(i + 1));
-        print_str(": ");
-        print_ushort(vbe_modes[i].width);
-        print_char('x');
-        print_ushort(vbe_modes[i].height);
-        print_str(find_saved_mode(vbe_mode_count) == i + 1 ? "x256 (current)\r\n" : "x256\r\n");
+    print_str("\r\nAvailable video modes:\r\n\r\n");
+
+    /* Two columns, so that 30 fit on the screen */
+    rows = (vbe_mode_count + 2) / 2;
+
+    for (r = 0; r < rows; ++r) {
+        for (c = 0; c < 2; ++c) {
+            i = r + c * rows;
+
+            if (i > vbe_mode_count) {
+                break;
+            }
+
+            print_char(menu_key(i));
+            print_str(": ");
+
+            if (i == 0) {
+                print_str("640x480, 16 colors");
+                len = 21;
+            } else {
+                print_ushort(vbe_modes[i - 1].width);
+                print_char('x');
+                print_ushort(vbe_modes[i - 1].height);
+                len = 3 + digits(vbe_modes[i - 1].width) + 1 + digits(vbe_modes[i - 1].height);
+            }
+
+            if (current == i) {
+                print_str(" (current)");
+                len += 10;
+            }
+
+            while (c == 0 && len++ < 36) {
+                print_char(' ');
+            }
+        }
+
+        print_str("\r\n");
     }
 
     kernel_config.video_mode = select_menu_item(vbe_mode_count + 1);
-    save_video_mode(kernel_config.video_mode > 0
-        ? vbe_modes[kernel_config.video_mode - 1].number : PLANAR_MODE);
+
+    if (kernel_config.video_mode == 0) {
+        save_video_mode(PLANAR_MODE);
+        return;
+    }
+
+    kernel_config.video_depth = select_depth(&vbe_modes[kernel_config.video_mode - 1],
+        kernel_config.video_mode == current ? current_depth : -1);
+    save_video_mode(vbe_modes[kernel_config.video_mode - 1].depth[kernel_config.video_depth].number);
 }
 
 static void
@@ -425,7 +554,7 @@ stage2_cmain(void)
 
     /* Boot into the mode saved from the menu, if the card still has it */
     if (saved_video_mode != 0 && saved_video_mode != PLANAR_MODE) {
-        kernel_config.video_mode = find_saved_mode(load_vbe_modes());
+        kernel_config.video_mode = find_saved_mode(load_vbe_modes(), &kernel_config.video_depth);
     }
 
     if (!(boot_flags & BOOT_FLAG_NO_MENU)) {
@@ -456,6 +585,6 @@ stage2_cmain(void)
     mboot_info.cmdline = UART_CMDLINES[kernel_config.uart_mode];
 
     if (kernel_config.video_mode > 0) {
-        enable_vbe_mode(kernel_config.video_mode - 1);
+        enable_vbe_mode(kernel_config.video_mode - 1, kernel_config.video_depth);
     }
 }

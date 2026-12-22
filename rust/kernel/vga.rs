@@ -79,8 +79,73 @@ fn set_mode_12h() {
     outb(0x20, AC_INDEX);
 }
 
+/// With more than 256 colors there's no palette in the hardware: the
+/// screen buffer still has one byte per pixel, and each byte becomes the
+/// pixel value from this table when it's copied to the video memory.
+pub static PIXELS: crate::os::AppState<[u32; 256]> = crate::os::AppState::new([0; 256]);
+
+/// The table changed, so the whole screen has to be copied again
+pub static PIXELS_CHANGED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The 256 colors a VGA card starts with, which the GUI only partly changes
+fn default_color(i: usize) -> u32 {
+    const EGA: [u32; 16] = [
+        0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
+        0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff,
+    ];
+    const GRAYS: [u32; 16] = [0, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63];
+    // 5 levels for each of 3 brightnesses and 3 saturations, of 6 bits
+    const LEVELS: [[u32; 5]; 9] = [
+        [0, 16, 31, 47, 63], [31, 39, 47, 55, 63], [45, 49, 54, 58, 63],
+        [0, 7, 14, 21, 28], [14, 17, 21, 24, 28], [20, 22, 24, 26, 28],
+        [0, 4, 8, 12, 16], [8, 10, 12, 14, 16], [11, 12, 13, 15, 16],
+    ];
+    // The 24 hues, from blue around to blue, as levels of red, green, blue
+    const HUES: [(usize, usize, usize); 24] = [
+        (0, 0, 4), (1, 0, 4), (2, 0, 4), (3, 0, 4), (4, 0, 4), (4, 0, 3), (4, 0, 2), (4, 0, 1),
+        (4, 0, 0), (4, 1, 0), (4, 2, 0), (4, 3, 0), (4, 4, 0), (3, 4, 0), (2, 4, 0), (1, 4, 0),
+        (0, 4, 0), (0, 4, 1), (0, 4, 2), (0, 4, 3), (0, 4, 4), (0, 3, 4), (0, 2, 4), (0, 1, 4),
+    ];
+    let eight = |v: u32| v << 2 | v >> 4;
+
+    match i {
+        0..=15 => EGA[i],
+        16..=31 => eight(GRAYS[i - 16]) * 0x010101,
+        32..=247 => {
+            let (l, (r, g, b)) = (&LEVELS[(i - 32) / 24], HUES[(i - 32) % 24]);
+            eight(l[r]) << 16 | eight(l[g]) << 8 | eight(l[b])
+        }
+        _ => 0,
+    }
+}
+
+pub fn direct_color() -> bool {
+    system_info().fb_bpp > 8
+}
+
+/// The pixel value of a color in a mode with more than 256 colors
+fn pixel_value(rgb: u32) -> u32 {
+    let f = system_info().fb_rgb;
+    // Red, green and blue as (position, size), like in multiboot
+    let part = |value: u32, pos: u8, size: u8| ((value & 0xff) >> (8 - size.min(8) as u32)) << pos;
+
+    part(rgb >> 16, f[0], f[1]) | part(rgb >> 8, f[2], f[3]) | part(rgb, f[4], f[5])
+}
+
 #[no_mangle]
 pub extern "C" fn krn_vga_set_color(index: i32, rgb: u32) {
+    if direct_color() {
+        let value = pixel_value(rgb);
+        let slot = &mut PIXELS.get()[(index & 0xff) as usize];
+
+        if *slot != value {
+            *slot = value;
+            PIXELS_CHANGED.store(true, core::sync::atomic::Ordering::SeqCst);
+        }
+
+        return;
+    }
+
     let dac_index = if system_info().fb_planar != 0 {
         DAC_INDEXES[(index & 0x0F) as usize]
     } else {
@@ -97,7 +162,7 @@ pub extern "C" fn krn_vga_set_color(index: i32, rgb: u32) {
 pub extern "C" fn krn_vga_init() {
     let si = system_info();
 
-    if si.fb_fields_valid == 0 || si.fb_bpp != 8 {
+    if si.fb_fields_valid == 0 || !matches!(si.fb_bpp, 8 | 15 | 16 | 24 | 32) {
         krn_print!("Initializing video mode 12h... ");
 
         set_mode_12h();
@@ -119,6 +184,12 @@ pub extern "C" fn krn_vga_init() {
     }
 
     krn_print!("Initializing color palette... ");
+
+    if direct_color() {
+        for i in 0..256 {
+            krn_vga_set_color(i as i32, default_color(i));
+        }
+    }
 
     krn_vga_set_color(0x01, 0x002041);
     krn_vga_set_color(0x05, 0x710071);

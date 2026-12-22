@@ -101,7 +101,11 @@ fn draw_info(a: &mut State) {
     draw_label(a, LINE_MEM_USED, c"Used");
     draw_label(a, LINE_MEM_AVAIL, c"Available");
 
-    let display = text!(17, "{}x{}x{}", si.fb_width, si.fb_height, 1 << si.fb_bpp);
+    let display = match si.fb_bpp {
+        4 | 8 => text!(17, "{}x{}x{}", si.fb_width, si.fb_height, 1 << si.fb_bpp),
+        15 | 16 => text!(17, "{}x{}x64K", si.fb_width, si.fb_height),
+        _ => text!(17, "{}x{}x16M", si.fb_width, si.fb_height),
+    };
     draw_value(a, LINE_DISPLAY, display.as_cstr());
     draw_mem_value(a, LINE_MEM_TOTAL, system::krn_system_get_total_mem());
     draw_usage(a);

@@ -30,6 +30,8 @@ pub struct SystemInfo {
     pub fb_height: i32,
     pub fb_bpp: i32,
     pub fb_planar: i32,
+    /// Position and size of red, green and blue, with more than 256 colors
+    pub fb_rgb: [u8; 6],
 
     pub uart_mode: i32,
     pub debug_keyboard: i32,
@@ -53,6 +55,7 @@ impl SystemInfo {
         fb_height: 0,
         fb_bpp: 0,
         fb_planar: 0,
+        fb_rgb: [0; 6],
         uart_mode: 0,
         debug_keyboard: 0,
     };

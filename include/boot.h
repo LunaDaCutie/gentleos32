@@ -27,9 +27,17 @@ typedef struct {
     uint32_t fb_width;
     uint32_t fb_height;
     uint8_t fb_bpp;
+    uint8_t fb_type;
+    /* Position and size of red, green and blue, for 15 bits and more */
+    uint8_t fb_red_pos;
+    uint8_t fb_red_size;
+    uint8_t fb_green_pos;
+    uint8_t fb_green_size;
+    uint8_t fb_blue_pos;
+    uint8_t fb_blue_size;
 } __attribute__ ((packed)) mboot_info_st;
 
-_Static_assert(sizeof(mboot_info_st) == 0x6d, "unexpected sizeof");
+_Static_assert(sizeof(mboot_info_st) == 0x74, "unexpected sizeof");
 
 typedef struct {
     uint32_t mod_start;
