@@ -29,6 +29,7 @@ pub extern "C" fn krn_main() -> ! {
     super::ps2::krn_ps2_init();
     super::vmware::krn_vmware_init();
 
+    super::floppy::krn_floppy_init();
     super::ata::krn_ata_init();
     crate::base::fat::fat_init();
 

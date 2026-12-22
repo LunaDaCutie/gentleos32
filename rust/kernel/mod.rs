@@ -11,6 +11,7 @@ pub mod ata;
 pub mod cpu;
 pub mod debug;
 pub mod event;
+pub mod floppy;
 pub mod initrd;
 pub mod intr;
 pub mod keyboard;

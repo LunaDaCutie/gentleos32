@@ -17,8 +17,6 @@ DISK_IMAGE      := gentleos32-disk.img
 WEB_IMAGE       := gentleos32-web.img
 WEB_PAGE        := gentleos32-web.html
 
-# The disk image has to fit on a 1.44 MB floppy
-FLOPPY_SIZE     := 1474560
 
 KERNEL_HIMEM_LD := $(BASEDIR)/misc/kernel-himem.ld
 KERNEL_LOMEM_LD := $(BASEDIR)/misc/kernel-lomem.ld
@@ -80,12 +78,7 @@ all: disks
 disks: $(KERNEL_HIMEM_BIN) $(KERNEL_LOMEM_BIN) $(BOOT_BIN)
 	./tools/mkdisk.pl $(BOOT_BIN) $(KERNEL_LOMEM_BIN) $(DISK_IMAGE)
 	./tools/mkinitrd.py -a -d $(DISK_IMAGE)
-	@size=$$(wc -c < $(DISK_IMAGE)); \
-	if [ $$size -gt $(FLOPPY_SIZE) ]; then \
-	    echo "error: $(DISK_IMAGE) is $$size bytes, more than a 1.44 MB floppy ($(FLOPPY_SIZE))"; \
-	    exit 1; \
-	fi; \
-	echo "$(DISK_IMAGE): $$size of $(FLOPPY_SIZE) bytes ($$((size * 100 / $(FLOPPY_SIZE)))% of a floppy)"
+	./tools/mkfloppyfat.py $(DISK_IMAGE)
 
 	./tools/mkinitrd.py -a -o $(INITRD)
 

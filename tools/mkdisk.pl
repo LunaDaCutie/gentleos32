@@ -49,7 +49,11 @@ sub main {
     my $boot_padding = "\0" x ($boot_sectors * 512 - length($boot));
     my $stage2_sectors = $boot_sectors - 1;
 
-    substr($boot, 5, 2, pack("v", $stage2_sectors));
+    # Stage 1 loads stage 2 before it knows the geometry, so it has to be in
+    # the first track, of 18 sectors on a floppy
+    die "Stage 2 is too big ($stage2_sectors sectors)\n" if 2 + $stage2_sectors > 18;
+
+    substr($boot, 62, 2, pack("v", $stage2_sectors));
     substr($boot, 512, 2, pack("v", $kernel_sectors));
     substr($boot, 516, 2, pack("v", $boot_flags));
 

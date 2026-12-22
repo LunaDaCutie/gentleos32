@@ -63,6 +63,7 @@ extern "C" fn handle_intr(_: *mut IsrStack) {
     }
 
     super::speaker::krn_speaker_on_tick();
+    super::floppy::krn_floppy_on_tick();
 
     krn_event_ipush(Event::timer_tick(msecs));
 }

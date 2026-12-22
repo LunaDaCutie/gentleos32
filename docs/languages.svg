@@ -2,13 +2,13 @@
 <style>text { font: 13px sans-serif; fill: #57606a; }</style>
 <clipPath id="round"><rect y="8" width="640" height="10" rx="5"/></clipPath>
 <g clip-path="url(#round)">
-<rect x="0.00" y="8" width="570.73" height="10" fill="#dea584"/>
-<rect x="570.73" y="8" width="28.39" height="10" fill="#3572a5"/>
-<rect x="599.12" y="8" width="19.17" height="10" fill="#6e4c13"/>
-<rect x="618.29" y="8" width="11.63" height="10" fill="#555555"/>
-<rect x="629.92" y="8" width="4.77" height="10" fill="#427819"/>
-<rect x="634.69" y="8" width="3.48" height="10" fill="#e34c26"/>
-<rect x="638.16" y="8" width="1.53" height="10" fill="#0298c3"/>
+<rect x="0.00" y="8" width="570.62" height="10" fill="#dea584"/>
+<rect x="570.62" y="8" width="28.34" height="10" fill="#3572a5"/>
+<rect x="598.96" y="8" width="19.48" height="10" fill="#6e4c13"/>
+<rect x="618.44" y="8" width="11.61" height="10" fill="#555555"/>
+<rect x="630.05" y="8" width="4.45" height="10" fill="#427819"/>
+<rect x="634.50" y="8" width="3.47" height="10" fill="#e34c26"/>
+<rect x="637.97" y="8" width="1.73" height="10" fill="#0298c3"/>
 <rect x="639.70" y="8" width="0.17" height="10" fill="#89e051"/>
 <rect x="639.87" y="8" width="0.13" height="10" fill="#384d54"/>
 </g>
@@ -25,7 +25,7 @@
 <circle cx="166" cy="58" r="5" fill="#e34c26"/>
 <text x="176" y="62">HTML <tspan fill="#8b949e">0.5%</tspan></text>
 <circle cx="326" cy="58" r="5" fill="#0298c3"/>
-<text x="336" y="62">Perl <tspan fill="#8b949e">0.2%</tspan></text>
+<text x="336" y="62">Perl <tspan fill="#8b949e">0.3%</tspan></text>
 <circle cx="486" cy="58" r="5" fill="#89e051"/>
 <text x="496" y="62">Shell <tspan fill="#8b949e">0.0%</tspan></text>
 <circle cx="6" cy="80" r="5" fill="#384d54"/>

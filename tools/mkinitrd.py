@@ -233,7 +233,7 @@ def build_initrd(files):
 
 
 def get_kernel_offset_in_image(image):
-    stage2_sectors_ofs = 5
+    stage2_sectors_ofs = 62
     stage2_sectors, = struct.unpack_from("<H", image, stage2_sectors_ofs)
 
     return SECTOR_LEN * (2 + stage2_sectors)

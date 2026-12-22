@@ -2,6 +2,20 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.4a - 2026-12-22
+
+### Added
+
+- A driver for 1.44 MB floppy drives, with DMA. The floppy is drive A:
+  in Files, and can be read and written like the hard disks
+- The boot floppy is a FAT12 disk: the system stays in its first 640 KB,
+  and the rest, about 780 KB, is free for files, which Windows and Linux
+  can read and write too. GENTLEOS.INI goes on it when booted from it
+
+### Changed
+
+- The disk image is always 1.44 MB now, a whole floppy
+
 ## R0.0.3d - 2026-12-22
 
 ### Changed

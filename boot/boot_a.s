@@ -22,10 +22,13 @@ extern stage2_cmain
 ;;
 
 ;
-; Entry point
+; Entry point, then the BIOS parameter block (BPB) of the FAT12 file system
+; of the boot floppy, which tools/mkfloppyfat.py fills
 ;
 
-    jmp 0x0000:stage1_main
+    jmp short stage1_start
+    nop
+    times 62 - ($ - $$) db 0
 
 
 ;
@@ -42,7 +45,7 @@ stage2_sectors: dw 0
 
 global boot_drive_index:data
 boot_drive_index    db 0
-boot_drive_spt      db 9
+boot_drive_spt      db 18                  ; Stage 2 is in the first track
 boot_drive_heads    db 2
 
 remaining_sectors   dw 0
@@ -53,6 +56,10 @@ current_cylinder    dw 0
 current_head        db 0
 current_sector      db 0
 current_count       db 0
+
+
+stage1_start:
+    jmp 0x0000:stage1_main
 
 
 ;
@@ -75,7 +82,6 @@ stage1_main:
     ; Initialize boot drive
     mov [boot_drive_index], dl
     o32 call dword reset_drive
-    o32 call dword load_drive_geometry
 
     ; Load stage 2 loader
     mov ax, [stage2_sectors]
@@ -106,26 +112,6 @@ get_min_word:
 
 
 ;
-; Print a single character
-;
-
-global print_char:function
-print_char:
-    push ebp
-    mov ebp, esp
-    pushad
-
-    mov ah, 0x0e
-    mov al, [ebp + 8]
-    xor bx, bx
-    int 0x10
-
-    popad
-    pop ebp
-    o32 ret
-
-
-;
 ; Reset the boot drive
 ;
 
@@ -136,48 +122,6 @@ reset_drive:
     mov dl, [boot_drive_index]
     int 0x13
 
-    popad
-    o32 ret
-
-
-;
-; Load the boot drive geometry
-;
-
-load_drive_geometry:
-    pushad
-    push es
-
-    ; ES:DI = 0 to work around buggy BIOSes
-    xor di, di
-    mov es, di
-
-    mov ah, 0x08
-    mov dl, [boot_drive_index]
-    int 0x13
-
-    ; On error keep the default geometry
-    jc .done
-
-    ; SPT = CL & 0x3f
-    mov al, cl
-    and al, 0x3f
-
-    ; HEADS = DH + 1
-    mov ah, dh
-    inc ah
-
-    ; Ignore invalid geometry
-    test al, al
-    jz .done
-    test ah, ah
-    jz .done
-
-    mov [boot_drive_spt], al
-    mov [boot_drive_heads], ah
-
-.done:
-    pop es
     popad
     o32 ret
 
@@ -265,16 +209,18 @@ safe_load_sectors:
     dec ebx
     jnz .retry
 
-    push dword 'E'
-    o32 call dword print_char
-    add esp, 4
+    mov ax, 0x0e00 + 'E'
+    xor bx, bx
+    int 0x10
 
     jmp halt
 
 .success:
-    push dword '.'
-    o32 call dword print_char
-    add esp, 4
+    push ax
+    mov ax, 0x0e00 + '.'
+    xor bx, bx
+    int 0x10
+    pop ax
 
     pop ebx
     o32 ret
@@ -398,6 +344,9 @@ saved_video_mode: dw 0
 
 global stage2_main:function
 stage2_main:
+    ; Stage 1 left this out, to make room for the BPB
+    o32 call dword load_drive_geometry
+
     ; Print progress dot
     push dword '.'
     o32 call dword print_char
@@ -949,3 +898,68 @@ gdt_pointer:
     dw (3 * 8 - 1)          ; limit (3 descriptors * 8 bytes - 1)
     dd gdt     ; base (pointer to the GDT)
 
+
+;;
+;; Stage 1 routines moved to stage 2, to make room for the BPB
+;;
+
+;
+; Print a single character
+;
+
+global print_char:function
+print_char:
+    push ebp
+    mov ebp, esp
+    pushad
+
+    mov ah, 0x0e
+    mov al, [ebp + 8]
+    xor bx, bx
+    int 0x10
+
+    popad
+    pop ebp
+    o32 ret
+
+
+;
+; Load the boot drive geometry
+;
+
+load_drive_geometry:
+    pushad
+    push es
+
+    ; ES:DI = 0 to work around buggy BIOSes
+    xor di, di
+    mov es, di
+
+    mov ah, 0x08
+    mov dl, [boot_drive_index]
+    int 0x13
+
+    ; On error keep the default geometry
+    jc .done
+
+    ; SPT = CL & 0x3f
+    mov al, cl
+    and al, 0x3f
+
+    ; HEADS = DH + 1
+    mov ah, dh
+    inc ah
+
+    ; Ignore invalid geometry
+    test al, al
+    jz .done
+    test ah, ah
+    jz .done
+
+    mov [boot_drive_spt], al
+    mov [boot_drive_heads], ah
+
+.done:
+    pop es
+    popad
+    o32 ret

@@ -5,7 +5,7 @@
 //
 // Finds the FAT volumes on the ATA disks: the partitions of a disk with an
 // MBR, or a disk formatted as one volume, like a CompactFlash card or a
-// "superfloppy". They get drive letters from C:. Directories are read with
+// "superfloppy". They get drive letters from C:, and the floppy is A:. Directories are read with
 // their long names (LFN), and files whole into memory.
 //
 // Files can be written whole too, in place of an old one or as a new one,
@@ -13,7 +13,7 @@
 // disks of a real machine safe from bugs.
 
 use crate::base::time::{time_get, Time};
-use crate::kernel::ata;
+use crate::kernel::{ata, floppy};
 use crate::krn_print;
 use crate::os::AppState;
 
@@ -203,7 +203,9 @@ fn add_volume(v: Volume) {
     }
 
     let mut v = v;
-    v.letter = b'C' + vols.count as u8;
+    // The floppy is A:, the hard disks from C:
+    let hard = vols.list[..vols.count].iter().filter(|x| x.disk != FLOPPY).count();
+    v.letter = if v.disk == FLOPPY { b'A' } else { b'C' + hard as u8 };
     vols.list[vols.count] = v;
     vols.count += 1;
 }
@@ -213,10 +215,29 @@ fn is_fat_partition(kind: u8) -> bool {
     matches!(kind, 0x01 | 0x04 | 0x06 | 0x0b | 0x0c | 0x0e)
 }
 
+/// The disk number of the floppy drive A:, the others are ATA disks
+pub const FLOPPY: usize = 0x80;
+
+fn disk_read(disk: usize, lba: u32, count: usize, buf: &mut [u8]) -> bool {
+    if disk == FLOPPY {
+        floppy::read(lba, count, buf)
+    } else {
+        ata::read(disk, lba, count, buf)
+    }
+}
+
+fn disk_write(disk: usize, lba: u32, count: usize, buf: &[u8]) -> bool {
+    if disk == FLOPPY {
+        floppy::write(lba, count, buf)
+    } else {
+        ata::write(disk, lba, count, buf)
+    }
+}
+
 fn scan_disk(disk: usize) {
     let mut b = [0u8; SECTOR];
 
-    if !ata::read(disk, 0, 1, &mut b) {
+    if !disk_read(disk, 0, 1, &mut b) {
         return;
     }
 
@@ -241,7 +262,7 @@ fn scan_disk(disk: usize) {
             continue;
         }
 
-        if ata::read(disk, start, 1, &mut b) {
+        if disk_read(disk, start, 1, &mut b) {
             if let Some(v) = parse_boot_sector(disk, start, &b) {
                 add_volume(v);
             }
@@ -266,7 +287,7 @@ fn load_fat(v: &Volume, lba: u32) -> bool {
     let vols = VOLUMES.get();
 
     if vols.fat_lba != lba || vols.fat_disk != v.disk {
-        if !ata::read(v.disk, lba, 2, &mut vols.fat_buf) {
+        if !disk_read(v.disk, lba, 2, &mut vols.fat_buf) {
             vols.fat_lba = 0;
             return false;
         }
@@ -356,7 +377,7 @@ fn set_fat(v: &Volume, cluster: u32, value: u32) -> bool {
     let count = if at == SECTOR - 1 && rel + 1 < v.fat_sectors { 2 } else { 1 };
     let buf = &VOLUMES.get().fat_buf;
 
-    (0..v.fats).all(|n| ata::write(v.disk, lba + n * v.fat_sectors, count, buf))
+    (0..v.fats).all(|n| disk_write(v.disk, lba + n * v.fat_sectors, count, buf))
 }
 
 fn cluster_lba(v: &Volume, cluster: u32) -> u32 {
@@ -371,7 +392,7 @@ fn for_dir_sectors(v: &Volume, cluster: u32, mut f: impl FnMut(u32, &[u8; SECTOR
     // The root of FAT12 and FAT16 is a fixed area, not a cluster chain
     if cluster == 0 && v.kind != Kind::Fat32 {
         for s in 0..v.root_sectors {
-            if !ata::read(v.disk, v.root_start + s, 1, &mut b) || !f(v.root_start + s, &b) {
+            if !disk_read(v.disk, v.root_start + s, 1, &mut b) || !f(v.root_start + s, &b) {
                 return;
             }
         }
@@ -384,7 +405,7 @@ fn for_dir_sectors(v: &Volume, cluster: u32, mut f: impl FnMut(u32, &[u8; SECTOR
     // A broken chain could loop, so stop after as many clusters as there are
     for _ in 0..v.clusters {
         for s in 0..v.cluster_sectors {
-            if !ata::read(v.disk, cluster_lba(v, c) + s, 1, &mut b) || !f(cluster_lba(v, c) + s, &b) {
+            if !disk_read(v.disk, cluster_lba(v, c) + s, 1, &mut b) || !f(cluster_lba(v, c) + s, &b) {
                 return;
             }
         }
@@ -562,7 +583,7 @@ pub fn read_file(vol: usize, entry: &DirEntry, buf: &mut [u8]) -> bool {
 
             let n = (size - done).min(SECTOR);
 
-            if !ata::read(v.disk, cluster_lba(&v, c) + s, 1, &mut sector) {
+            if !disk_read(v.disk, cluster_lba(&v, c) + s, 1, &mut sector) {
                 return false;
             }
 
@@ -640,9 +661,9 @@ fn forget_free_count(vol: usize, v: &Volume) {
 
     let mut b = [0u8; SECTOR];
 
-    if ata::read(v.disk, v.fsinfo, 1, &mut b) && le32(&b, 0) == 0x4161_5252 {
+    if disk_read(v.disk, v.fsinfo, 1, &mut b) && le32(&b, 0) == 0x4161_5252 {
         b[488..496].fill(0xff);
-        ata::write(v.disk, v.fsinfo, 1, &b);
+        disk_write(v.disk, v.fsinfo, 1, &b);
     }
 }
 
@@ -672,7 +693,7 @@ fn write_data(vol: usize, v: &Volume, data: &[u8]) -> Option<u32> {
             sector.fill(0);
             sector[..part.len()].copy_from_slice(part);
 
-            if !ata::write(v.disk, cluster_lba(v, c) + s as u32, 1, &sector) {
+            if !disk_write(v.disk, cluster_lba(v, c) + s as u32, 1, &sector) {
                 free_chain(v, first);
                 return None;
             }
@@ -697,12 +718,12 @@ fn fat_now() -> (u16, u16) {
 fn write_slot(v: &Volume, lba: u32, offset: usize, entry: &[u8; 32]) -> bool {
     let mut b = [0u8; SECTOR];
 
-    if !ata::read(v.disk, lba, 1, &mut b) {
+    if !disk_read(v.disk, lba, 1, &mut b) {
         return false;
     }
 
     b[offset..offset + 32].copy_from_slice(entry);
-    ata::write(v.disk, lba, 1, &b)
+    disk_write(v.disk, lba, 1, &b)
 }
 
 fn eq_ignore_case(a: &[u8], b: &[u8]) -> bool {
@@ -838,7 +859,7 @@ fn find_slots(vol: usize, v: &Volume, dir: u32, count: usize, out: &mut [(u32, u
     let zero = [0u8; SECTOR];
 
     for s in 0..v.cluster_sectors {
-        if !ata::write(v.disk, cluster_lba(v, c) + s, 1, &zero) {
+        if !disk_write(v.disk, cluster_lba(v, c) + s, 1, &zero) {
             return false;
         }
     }
@@ -929,7 +950,7 @@ pub fn write_file(vol: usize, dir: u32, name: &[u8], data: &[u8]) -> Result<(), 
     if let Some((lba, at, d)) = old {
         let mut b = [0u8; SECTOR];
 
-        if !ata::read(v.disk, lba, 1, &mut b) {
+        if !disk_read(v.disk, lba, 1, &mut b) {
             free_chain(&v, first);
             return Err("Could not read the folder");
         }
@@ -1018,7 +1039,7 @@ fn remove_entry(v: &Volume, f: &Found) -> bool {
     for &(lba, at) in f.lfn.0[..f.lfn.1].iter().chain(core::iter::once(&(f.lba, f.at))) {
         let mut b = [0u8; SECTOR];
 
-        if !ata::read(v.disk, lba, 1, &mut b) {
+        if !disk_read(v.disk, lba, 1, &mut b) {
             return false;
         }
 
@@ -1091,8 +1112,8 @@ pub fn make_dir(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
     b[..32].copy_from_slice(&dot(b".          ", c));
     b[32..64].copy_from_slice(&dot(b"..         ", dir));
 
-    let ok = ata::write(v.disk, cluster_lba(&v, c), 1, &b)
-        && (1..v.cluster_sectors).all(|s| ata::write(v.disk, cluster_lba(&v, c) + s, 1, &[0u8; SECTOR]));
+    let ok = disk_write(v.disk, cluster_lba(&v, c), 1, &b)
+        && (1..v.cluster_sectors).all(|s| disk_write(v.disk, cluster_lba(&v, c) + s, 1, &[0u8; SECTOR]));
 
     if !ok {
         free_chain(&v, c);
@@ -1138,7 +1159,7 @@ pub fn rename(vol: usize, dir: u32, old: &[u8], new: &[u8]) -> Result<(), &'stat
 
     let mut b = [0u8; SECTOR];
 
-    if !ata::read(v.disk, f.lba, 1, &mut b) {
+    if !disk_read(v.disk, f.lba, 1, &mut b) {
         return Err("Could not read the folder");
     }
 
@@ -1158,6 +1179,10 @@ pub fn rename(vol: usize, dir: u32, old: &[u8], new: &[u8]) -> Result<(), &'stat
 
 pub fn fat_init() {
     krn_print!("Looking for FAT volumes... ");
+
+    if floppy::present() {
+        scan_disk(FLOPPY);
+    }
 
     for disk in 0..ata::count() {
         scan_disk(disk);

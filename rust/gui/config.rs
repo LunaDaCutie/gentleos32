@@ -3,7 +3,8 @@
 //
 // File: gui/config.rs - Settings kept in a file on the first FAT drive
 //
-// GENTLEOS.INI in the root of C: holds the wallpaper and whether the
+// GENTLEOS.INI in the root of the first drive (A: when booted from the
+// floppy, else C:) holds the wallpaper and whether the
 // desktop logo is shown, one "key=value" per line. It's read at boot and
 // written when they change, if disk writing is on in Settings.
 

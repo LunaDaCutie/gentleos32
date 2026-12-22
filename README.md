@@ -68,7 +68,12 @@ which works as the Save dialog.
 Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks and
 CompactFlash cards, and opens text files in Notepad. With disk writing
 on in Settings, N makes a folder, F2 renames and Del deletes. The
-wallpaper and desktop logo are kept in GENTLEOS.INI on C:.
+wallpaper and desktop logo are kept in GENTLEOS.INI on the first drive:
+A: when booted from the floppy, else C:.
+
+The boot floppy is a FAT12 disk too. The system takes its first 640 KB,
+and the rest is drive A:, with about 780 KB for files, which Windows and
+Linux can read and write too.
 
 <img src="docs/files.png" width="400" alt="Files app showing a folder on drive C:">
 <img src="docs/save-dialog.png" width="400" alt="Notepad saving a file through the Save dialog in Files"> To try it in QEMU,
@@ -135,17 +140,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.2% | 601.3 KB |
+| Rust | 89.2% | 602.2 KB |
 | Python | 4.4% | 29.9 KB |
-| Assembly | 3.0% | 20.2 KB |
+| Assembly | 3.0% | 20.6 KB |
 | C | 1.8% | 12.3 KB |
-| Makefile | 0.7% | 5.0 KB |
+| Makefile | 0.7% | 4.7 KB |
 | HTML | 0.5% | 3.7 KB |
-| Perl | 0.2% | 1.6 KB |
+| Perl | 0.3% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 674 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 675 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits
