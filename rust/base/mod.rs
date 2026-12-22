@@ -11,6 +11,7 @@ pub mod errors;
 pub mod fat;
 pub mod file;
 pub mod heap;
+pub mod install;
 pub mod key;
 pub mod printf;
 pub mod rand;

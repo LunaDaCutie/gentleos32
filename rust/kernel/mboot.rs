@@ -126,4 +126,11 @@ pub extern "C" fn krn_mboot_init() {
         si.initrd_start = module.mod_start;
         si.initrd_size = module.mod_end - module.mod_start;
     }
+
+    // The boot loader adds the whole system when I was pressed, to install
+    if flags & FLAG_MODS != 0 && m.mods_count >= 2 {
+        let module = unsafe { &*((m.mods_addr as *const MbootMod).add(1)) };
+        si.install_start = module.mod_start;
+        si.install_size = module.mod_end - module.mod_start;
+    }
 }

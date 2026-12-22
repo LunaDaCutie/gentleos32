@@ -27,7 +27,7 @@ use core::ptr::null_mut;
 const UART_MODE_MOUSE: i32 = 1;
 
 /// The apps in the launcher, in this order
-static APPS: [&AppState<App>; 28] = [
+static APPS: [&AppState<App>; 29] = [
     &about::app_about,
     &clock::app_clock,
     &calendar::app_calendar,
@@ -56,6 +56,7 @@ static APPS: [&AppState<App>; 28] = [
     &write::app_write,
     &sheet::app_sheet,
     &slides::app_slides,
+    &installer::app_installer,
 ];
 
 pub fn app_count() -> usize {
@@ -132,6 +133,12 @@ pub fn gui_main() -> ! {
     gui_pointer_init();
     super::config::config_load();
     gui_wm_init();
+
+    // I was pressed while booting, to install GentleOS on a hard disk
+    if crate::base::install::image().is_some() {
+        unsafe { gui_launch_app(crate::apps::installer::app_installer.get()) };
+    }
+
     gui_fb_flush();
 
     *krn_debug_status_cb.get() = Some(status::set_alert);

@@ -1177,6 +1177,12 @@ pub fn rename(vol: usize, dir: u32, old: &[u8], new: &[u8]) -> Result<(), &'stat
     Ok(())
 }
 
+/// Look for the volumes again, after a disk was installed on
+pub fn fat_rescan() {
+    unsafe { core::ptr::write_bytes(VOLUMES.get() as *mut Volumes, 0, 1) };
+    fat_init();
+}
+
 pub fn fat_init() {
     krn_print!("Looking for FAT volumes... ");
 

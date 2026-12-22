@@ -111,7 +111,7 @@ fn init_heap() {
         low_start = low_start.max(initrd_end);
     }
 
-    high_start = high_start.max(krn_end).max(initrd_end);
+    high_start = high_start.max(krn_end).max(initrd_end).max((si.install_start + si.install_size) as usize);
 
     unsafe {
         heap_add_region(low_start, low_end);

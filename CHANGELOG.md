@@ -2,6 +2,19 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.5a - 2026-12-22
+
+### Added
+
+- An installer: press I while booting from the floppy, a CD or a USB
+  key, and the Installer app opens to copy GentleOS to an IDE hard disk.
+  The disk gets the system in its first 1 MB and a FAT16 (up to 1 GB) or
+  FAT32 partition on the rest, drive C:, then boots by itself
+- `gentleos32-cd.iso`, a bootable CD with the floppy image on it, made
+  by `tools/mkiso.py`
+- The Installer is in the launcher too, with a hint when not booted
+  with I
+
 ## R0.0.4a - 2026-12-22
 
 ### Added

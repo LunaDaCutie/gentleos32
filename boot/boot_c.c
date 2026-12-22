@@ -50,6 +50,9 @@ enum {
     STAGE2_START_LBA = 2,
     KERNEL_DEST = 0x10000,
     INITRD_DEST = 0x100000,
+    /* Low memory for loading the system image before it's copied up */
+    INSTALL_BUF_SEG = 0x8000,
+    INSTALL_CHUNK = 64,
 };
 
 enum {
@@ -75,7 +78,8 @@ static uint16_t *vbe_mode_numbers = (uint16_t *)0x1200;
 static vbe_mode_info_st *vbe_mode_info = (vbe_mode_info_st *)0x1400;
 static vbe_mode_st *vbe_modes = (vbe_mode_st *)0x1600;
 
-static mboot_mod_st mboot_mod;
+/* The initrd, and the system image when installing */
+static mboot_mod_st mboot_mods[2];
 
 static struct {
     int uart_mode;
@@ -116,12 +120,50 @@ load_initrd(void)
         remaining -= sectors;
     }
 
-    mboot_mod.mod_start = INITRD_DEST;
-    mboot_mod.mod_end = INITRD_DEST + initrd_sectors * 512;
+    mboot_mods[0].mod_start = INITRD_DEST;
+    mboot_mods[0].mod_end = INITRD_DEST + initrd_sectors * 512;
 
     mboot_info.flags |= MBOOT_FLAG_MODS;
     mboot_info.mods_count = 1;
-    mboot_info.mods_addr = (uint32_t)&mboot_mod;
+    mboot_info.mods_addr = (uint32_t)mboot_mods;
+}
+
+/*
+ * Load the whole system, from the boot sector to the end of the initrd,
+ * after the initrd, for the Installer app to copy it to a hard disk. It's
+ * read through the BIOS, so it works from a floppy, a CD or a USB key.
+ */
+static void
+load_install_image(void)
+{
+    uint16_t total = STAGE2_START_LBA + stage2_sectors + kernel_sectors + initrd_sectors;
+    uint32_t start = (INITRD_DEST + (uint32_t)initrd_sectors * 512 + 0xfff) & ~(uint32_t)0xfff;
+    uint32_t dest = start;
+    uint16_t lba = 0, sectors;
+
+    if (initrd_sectors == 0 || mboot_info.mods_count != 1
+        || start + (uint32_t)total * 512 > 0x100000 + mboot_info.mem_upper * 1024
+        || KERNEL_DEST + (uint32_t)kernel_sectors * 512 > ((uint32_t)INSTALL_BUF_SEG << 4)) {
+        print_str("\r\nNot enough memory to install\r\n");
+        return;
+    }
+
+    print_str("\r\nLoading the system to install it");
+
+    while (lba < total) {
+        sectors = total - lba < INSTALL_CHUNK ? total - lba : INSTALL_CHUNK;
+
+        safe_load_remaining_sectors_c(INSTALL_BUF_SEG, lba, sectors);
+        copy_ext_mem(dest, (uint32_t)INSTALL_BUF_SEG << 4, sectors * 512 / 2);
+
+        lba += sectors;
+        dest += (uint32_t)sectors * 512;
+    }
+
+    mboot_mods[1].mod_start = start;
+    mboot_mods[1].mod_end = dest;
+    mboot_info.mods_count = 2;
+    print_str("\r\n");
 }
 
 static int
@@ -348,12 +390,12 @@ show_boot_menu(void)
 void
 stage2_cmain(void)
 {
-    int key, initrd_skipped = 0;
+    int key, initrd_skipped = 0, install = 0;
 
     print_str("\r\nLoading GentleOS/32 Rust Edition.");
 
     if (!(boot_flags & BOOT_FLAG_NO_MENU)) {
-        print_str(" Press 'm' to show boot menu.");
+        print_str(" Press 'm' to show boot menu, 'i' to install.");
     }
 
     if (initrd_sectors > 0) {
@@ -394,7 +436,20 @@ stage2_cmain(void)
                 show_boot_menu();
                 break;
             }
+
+            if (key == 'i' || key == 'I') {
+                install = 1;
+                break;
+            }
         } while (has_key() || get_elapsed_ticks() < MENU_WAIT_TICKS);
+    }
+
+    if (install) {
+        load_install_image();
+
+        if (boot_drive_index == 0 || boot_drive_index == 1) {
+            stop_floppy_motor();
+        }
     }
 
     mboot_info.flags |= MBOOT_FLAG_CMDLINE;

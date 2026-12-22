@@ -16,6 +16,9 @@ pub struct SystemInfo {
 
     pub initrd_start: u32,
     pub initrd_size: u32,
+    /// The system image loaded by the boot loader to be installed, if any
+    pub install_start: u32,
+    pub install_size: u32,
 
     pub initrd_files_count: usize,
     pub initrd_files: *mut FileSt,
@@ -39,6 +42,8 @@ impl SystemInfo {
         mem_upper: 0,
         initrd_start: 0,
         initrd_size: 0,
+        install_start: 0,
+        install_size: 0,
         initrd_files_count: 0,
         initrd_files: core::ptr::null_mut(),
         fb_fields_valid: 0,

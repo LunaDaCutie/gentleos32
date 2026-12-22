@@ -2,24 +2,24 @@
 <style>text { font: 13px sans-serif; fill: #57606a; }</style>
 <clipPath id="round"><rect y="8" width="640" height="10" rx="5"/></clipPath>
 <g clip-path="url(#round)">
-<rect x="0.00" y="8" width="570.62" height="10" fill="#dea584"/>
-<rect x="570.62" y="8" width="28.34" height="10" fill="#3572a5"/>
-<rect x="598.96" y="8" width="19.48" height="10" fill="#6e4c13"/>
-<rect x="618.44" y="8" width="11.61" height="10" fill="#555555"/>
-<rect x="630.05" y="8" width="4.45" height="10" fill="#427819"/>
-<rect x="634.50" y="8" width="3.47" height="10" fill="#e34c26"/>
-<rect x="637.97" y="8" width="1.73" height="10" fill="#0298c3"/>
+<rect x="0.00" y="8" width="567.45" height="10" fill="#dea584"/>
+<rect x="567.45" y="8" width="30.61" height="10" fill="#3572a5"/>
+<rect x="598.05" y="8" width="19.08" height="10" fill="#6e4c13"/>
+<rect x="617.13" y="8" width="13.03" height="10" fill="#555555"/>
+<rect x="630.17" y="8" width="4.44" height="10" fill="#427819"/>
+<rect x="634.61" y="8" width="3.40" height="10" fill="#e34c26"/>
+<rect x="638.01" y="8" width="1.69" height="10" fill="#0298c3"/>
 <rect x="639.70" y="8" width="0.17" height="10" fill="#89e051"/>
 <rect x="639.87" y="8" width="0.13" height="10" fill="#384d54"/>
 </g>
 <circle cx="6" cy="36" r="5" fill="#dea584"/>
-<text x="16" y="40">Rust <tspan fill="#8b949e">89.2%</tspan></text>
+<text x="16" y="40">Rust <tspan fill="#8b949e">88.7%</tspan></text>
 <circle cx="166" cy="36" r="5" fill="#3572a5"/>
-<text x="176" y="40">Python <tspan fill="#8b949e">4.4%</tspan></text>
+<text x="176" y="40">Python <tspan fill="#8b949e">4.8%</tspan></text>
 <circle cx="326" cy="36" r="5" fill="#6e4c13"/>
 <text x="336" y="40">Assembly <tspan fill="#8b949e">3.0%</tspan></text>
 <circle cx="486" cy="36" r="5" fill="#555555"/>
-<text x="496" y="40">C <tspan fill="#8b949e">1.8%</tspan></text>
+<text x="496" y="40">C <tspan fill="#8b949e">2.0%</tspan></text>
 <circle cx="6" cy="58" r="5" fill="#427819"/>
 <text x="16" y="62">Makefile <tspan fill="#8b949e">0.7%</tspan></text>
 <circle cx="166" cy="58" r="5" fill="#e34c26"/>

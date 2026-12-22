@@ -6,6 +6,7 @@
 /gentleos.bin
 /gentleos.rd
 /gentleos32-*.img
+/gentleos32-*.iso
 /gentleos32-*.html
 /tmp/*
 *.swp

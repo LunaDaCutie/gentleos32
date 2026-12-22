@@ -8,6 +8,25 @@ You can find more information on the original's [website](https://luke8086.dev/g
 
 <img src="docs/desktop.png" width="400" alt="Desktop with Klondike and About windows"> <img src="docs/apps.png" width="400" alt="Desktop with the app menu open">
 
+## Installing
+
+Download `gentleos32-disk.img` or `gentleos32-cd.iso` from the
+[releases](https://github.com/LunaDaCutie/gentleos32/releases), then
+boot one of them:
+
+- **Floppy:** write `gentleos32-disk.img` to a 1.44 MB floppy
+- **USB key:** write `gentleos32-disk.img` to the key, with `dd` on
+  Linux or Rufus (DD mode) on Windows. It erases the key
+- **CD:** burn `gentleos32-cd.iso`
+
+It runs from there as it is. To put it on a hard disk, press I while
+it loads: the Installer opens, lists the IDE hard disks and copies
+GentleOS to the one picked, with a FAT16 or FAT32 drive C: on the rest
+of it. **All the files on that disk are erased.** Then remove the
+floppy, key or CD and restart.
+
+<img src="docs/installer.png" width="400" alt="The Installer listing a hard disk">
+
 ## Boot screen
 
 GentleOS/32 Rust Edition starts with an animated rainbow version of the logo, which plays
@@ -76,8 +95,10 @@ and the rest is drive A:, with about 780 KB for files, which Windows and
 Linux can read and write too.
 
 <img src="docs/files.png" width="400" alt="Files app showing a folder on drive C:">
-<img src="docs/save-dialog.png" width="400" alt="Notepad saving a file through the Save dialog in Files"> To try it in QEMU,
-make a disk image from a folder and add it as a hard disk:
+<img src="docs/save-dialog.png" width="400" alt="Notepad saving a file through the Save dialog in Files">
+
+To try it in QEMU, make a disk image from a folder and add it as a hard
+disk:
 
 ```
 tools/mkfatimg.py --fat 16 --size 32 --mbr disk.img some/folder
@@ -140,17 +161,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 89.2% | 602.2 KB |
-| Python | 4.4% | 29.9 KB |
+| Rust | 88.7% | 611.4 KB |
+| Python | 4.8% | 33.0 KB |
 | Assembly | 3.0% | 20.6 KB |
-| C | 1.8% | 12.3 KB |
-| Makefile | 0.7% | 4.7 KB |
+| C | 2.0% | 14.0 KB |
+| Makefile | 0.7% | 4.8 KB |
 | HTML | 0.5% | 3.7 KB |
 | Perl | 0.3% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 675 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 690 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

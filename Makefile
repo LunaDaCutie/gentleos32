@@ -15,6 +15,7 @@ INITRD              := gentleos.rd
 
 DISK_IMAGE      := gentleos32-disk.img
 WEB_IMAGE       := gentleos32-web.img
+CD_IMAGE        := gentleos32-cd.iso
 WEB_PAGE        := gentleos32-web.html
 
 
@@ -79,6 +80,7 @@ disks: $(KERNEL_HIMEM_BIN) $(KERNEL_LOMEM_BIN) $(BOOT_BIN)
 	./tools/mkdisk.pl $(BOOT_BIN) $(KERNEL_LOMEM_BIN) $(DISK_IMAGE)
 	./tools/mkinitrd.py -a -d $(DISK_IMAGE)
 	./tools/mkfloppyfat.py $(DISK_IMAGE)
+	./tools/mkiso.py $(DISK_IMAGE) $(CD_IMAGE)
 
 	./tools/mkinitrd.py -a -o $(INITRD)
 
@@ -91,7 +93,7 @@ languages:
 	python3 ./tools/langstats.py
 
 clean:
-	rm -rf $(BUILDDIR) $(KERNEL_HIMEM_BIN) $(INITRD) $(DISK_IMAGE) $(WEB_IMAGE) $(WEB_PAGE)
+	rm -rf $(BUILDDIR) $(KERNEL_HIMEM_BIN) $(INITRD) $(DISK_IMAGE) $(CD_IMAGE) $(WEB_IMAGE) $(WEB_PAGE)
 
 $(OBJDIRS):
 	@mkdir -p $@
