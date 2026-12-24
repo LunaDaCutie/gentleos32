@@ -91,7 +91,7 @@ struct State {
     /// Whether the last save worked
     saved: bool,
 
-    file_name: Text<48>,
+    file_name: Text<64>,
     file_vol: i32,
     file_dir: u32,
 }
@@ -178,7 +178,7 @@ fn draw_info(a: &mut State) {
     a.win.text_at(PADDING, INFO_Y, font_8x8(), info.as_cstr(), t.widget_fg, t.widget_bg);
 
     if a.file_vol >= 0 {
-        a.win.text_cr(rect, 0, font_8x8(), a.file_name.as_cstr(), t.title_inact_fg, t.widget_bg);
+        a.win.text_cr(rect, 0, font_8x8(), files::fit(a.file_name.as_bytes(), 14, false).as_cstr(), t.title_inact_fg, t.widget_bg);
     }
 
     a.win.render(rect);
@@ -285,13 +285,16 @@ fn to_sld(a: &State, out: &mut [u8]) -> usize {
     n
 }
 
-fn load_sld(a: &mut State, data: &[u8]) {
+/// Read the slides, return whether all of the file was used
+fn load_sld(a: &mut State, data: &[u8]) -> bool {
     a.count = 0;
     let mut next = 1;
+    let mut all = true;
 
     for line in data.split(|&c| c == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let clean = |s: &[u8], b: &mut [u8]| {
+        let mut clean = |s: &[u8], b: &mut [u8]| {
+            all &= s.len() < b.len() && s.iter().all(|c| (b' '..=b'~').contains(c));
             b.fill(0);
             let n = s.len().min(b.len() - 1);
             for (d, &c) in b.iter_mut().zip(&s[..n]) {
@@ -301,6 +304,7 @@ fn load_sld(a: &mut State, data: &[u8]) {
 
         if let Some(title) = line.strip_prefix(b"# ").or(line.strip_prefix(b"#")) {
             if a.count == SLIDES_MAX {
+                all = false;
                 break;
             }
 
@@ -317,7 +321,11 @@ fn load_sld(a: &mut State, data: &[u8]) {
             if next < FIELDS {
                 clean(point, a.slides[a.count - 1].field_mut(next));
                 next += 1;
+            } else {
+                all = false;
             }
+        } else if !line.is_empty() {
+            all = false;
         }
     }
 
@@ -325,6 +333,8 @@ fn load_sld(a: &mut State, data: &[u8]) {
         a.slides[0] = Slide::EMPTY;
         a.count = 1;
     }
+
+    all
 }
 
 // Files: .odp and .pptx, ZIP files of XML files, stored without compression
@@ -830,8 +840,13 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
 
 /// Called by the Save dialog, .sld is added to a name without extension
 pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    if !STATE.is_open() {
+        unsafe { crate::status!(c"Slides was closed, there is nothing to save") };
+        return false;
+    }
+
     let a = STATE.get();
-    let mut full = Text::<48>::new();
+    let mut full = Text::<72>::new();
 
     name.iter().for_each(|&c| full.push(c));
 
@@ -853,14 +868,25 @@ pub unsafe fn open_sld(name: &[u8], data: &[u8], vol: usize, dir: u32) {
 
     let a = STATE.get();
 
-    load_sld(a, data);
+    let all = load_sld(a, data);
     a.showing = false;
     go_slide(a, 0);
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
-    name.iter().take(40).for_each(|&c| a.file_name.push(c));
+    name.iter().for_each(|&c| a.file_name.push(c));
+
+    // Ctrl+S must not replace the file with only a part of it
+    if !all {
+        a.file_vol = -1;
+        a.file_name.clear();
+    }
+
     update(a);
+
+    if !all {
+        crate::status!(c"Not all of the file fits  \xb3  Save asks for a new name");
+    }
 }
 
 // The window

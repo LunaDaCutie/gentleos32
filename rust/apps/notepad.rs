@@ -233,7 +233,7 @@ const TAB_SPACES: usize = 4;
 struct State {
     win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 2>,
     top: i32, // The first row shown
-    file_name: Text<48>,
+    file_name: Text<64>,
     /// Where the file is: its drive, or -1 if not saved yet, and folder
     file_vol: i32,
     file_dir: u32,
@@ -267,7 +267,7 @@ fn draw_info(a: &mut State) {
     let note = if a.file_vol < 0 {
         text!(64, "Ctrl+S: Save")
     } else {
-        text!(64, "{}  Ctrl+S: Save", core::str::from_utf8(a.file_name.as_bytes()).unwrap_or("File"))
+        text!(64, "{}  Ctrl+S: Save", core::str::from_utf8(super::files::fit(a.file_name.as_bytes(), 18, false).as_bytes()).unwrap_or("File"))
     };
 
     a.win.text_cr(rect, 0, font_8x8(), note.as_cstr(), t.title_inact_fg, t.widget_bg);
@@ -397,7 +397,8 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 }
 
 /// Save the text to a file, with CR LF line ends like DOS and Windows
-fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
+/// Returns whether it was saved
+fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
     let e = EDITOR.get();
     let text = &e.text[..e.len];
     let lines = text.iter().filter(|&&c| c == b'\n').count();
@@ -406,7 +407,7 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
 
     if buf.is_null() {
         unsafe { crate::status!(c"Not enough memory to save") };
-        return;
+        return false;
     }
 
     let data = unsafe { core::slice::from_raw_parts_mut(buf, size) };
@@ -424,6 +425,8 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
 
     let result = fat::write_file(vol, dir, name, data);
     unsafe { heap_free(buf) };
+
+    let saved = result.is_ok();
 
     match result {
         Ok(()) => {
@@ -444,6 +447,7 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     }
 
     draw_info(a);
+    saved
 }
 
 /// Ctrl+S: save to the file the text came from, or ask for a name in
@@ -462,8 +466,13 @@ fn start_save(a: &mut State) {
 /// Called by the Save dialog: save in the folder picked, .txt is added
 /// to a name without an extension
 pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    if !STATE.is_open() {
+        unsafe { crate::status!(c"Notepad was closed, there is nothing to save") };
+        return false;
+    }
+
     let a = STATE.get();
-    let mut full = Text::<48>::new();
+    let mut full = Text::<72>::new();
 
     name.iter().for_each(|&c| full.push(c));
 
@@ -471,9 +480,7 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
         b".txt".iter().for_each(|&c| full.push(c));
     }
 
-    save(a, vol, dir, full.as_bytes());
-
-    a.file_vol >= 0 && a.file_dir == dir && a.file_name.as_bytes() == full.as_bytes()
+    save(a, vol, dir, full.as_bytes())
 }
 
 /// Open the text of a file in Notepad, in place of what was there. It is
@@ -487,6 +494,7 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
 
     let a = STATE.get();
     let mut full = false;
+    let mut odd = false;
 
     rust_notepad_reset();
 
@@ -495,7 +503,10 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
             b'\r' => true,
             b'\t' => (0..TAB_SPACES).all(|_| rust_notepad_insert(b' ') != 0),
             b'\n' | b' '..=b'~' => rust_notepad_insert(c) != 0,
-            _ => rust_notepad_insert(b'?') != 0,
+            _ => {
+                odd = true;
+                rust_notepad_insert(b'?') != 0
+            }
         };
 
         if !ok {
@@ -509,11 +520,20 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
-    name.iter().take(40).for_each(|&c| a.file_name.push(c));
+    name.iter().for_each(|&c| a.file_name.push(c));
+
+    // Ctrl+S must not replace the file with only a part of it
+    if full || odd {
+        a.file_vol = -1;
+        a.file_name.clear();
+    }
+
     update(a);
 
     if full {
-        crate::status!(c"The file is long, only the first %u chars are shown", TEXT_MAX as u32);
+        crate::status!(c"Too long, only the start is shown  \xb3  Save asks for a new name");
+    } else if odd {
+        crate::status!(c"Some chars are shown as ?  \xb3  Save asks for a new name");
     }
 }
 

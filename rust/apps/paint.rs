@@ -83,8 +83,10 @@ struct State {
 
     file_vol: i32,
     file_dir: u32,
-    file_name: Text<48>,
+    file_name: Text<64>,
     saved: bool,
+    /// Told that the drawing is not saved, the same key again goes on
+    warned: bool,
 }
 
 static STATE: AppSlot<State> = AppSlot::new();
@@ -359,6 +361,8 @@ fn shape(a: &mut State, to: Point) {
 }
 
 fn changed(a: &mut State) {
+    a.warned = false;
+
     if a.saved {
         a.saved = false;
         draw_info(a);
@@ -474,13 +478,14 @@ fn to_bmp(a: &State, out: &mut [u8]) {
     }
 }
 
-fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
+/// Returns whether it was saved
+fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
     let size = 54 + (CANVAS_W * 3 * CANVAS_H) as usize;
     let buf = unsafe { heap_alloc(size, c"Paint file".as_ptr() as *const u8, 0) };
 
     if buf.is_null() {
         unsafe { crate::status!(c"Not enough memory to save") };
-        return;
+        return false;
     }
 
     let out = unsafe { core::slice::from_raw_parts_mut(buf, size) };
@@ -488,6 +493,8 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
 
     let result = fat::write_file(vol, dir, name, out);
     unsafe { heap_free(buf) };
+
+    let saved = result.is_ok();
 
     match result {
         Ok(()) => {
@@ -508,12 +515,18 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     }
 
     draw_info(a);
+    saved
 }
 
 /// Called by the Save dialog, .bmp is added to a name without extension
 pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    if !STATE.is_open() {
+        unsafe { crate::status!(c"Paint was closed, there is nothing to save") };
+        return false;
+    }
+
     let a = STATE.get();
-    let mut full = Text::<48>::new();
+    let mut full = Text::<72>::new();
 
     name.iter().for_each(|&c| full.push(c));
 
@@ -521,8 +534,19 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
         b".bmp".iter().for_each(|&c| full.push(c));
     }
 
-    save(a, vol, dir, full.as_bytes());
-    a.saved
+    save(a, vol, dir, full.as_bytes())
+}
+
+/// Whether the drawing can go: it's saved, or the user was told
+fn may_replace(a: &mut State, warning: &CStr) -> bool {
+    if a.saved || a.warned {
+        a.warned = false;
+        return true;
+    }
+
+    a.warned = true;
+    unsafe { crate::status!(c"%s", warning.as_ptr()) };
+    false
 }
 
 /// Edit a picture from Pictures: Paint opens with it at the top left,
@@ -535,6 +559,10 @@ pub unsafe fn edit(pixels: *const u32, width: i32, height: i32) {
     }
 
     let a = STATE.get();
+
+    if !may_replace(a, c"This drawing is not saved, E again in Pictures replaces it") {
+        return;
+    }
 
     // Keep the shape: the side which is too big the most decides
     let (w, h) = if width <= CANVAS_W && height <= CANVAS_H {
@@ -592,13 +620,14 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
                 save(a, a.file_vol as usize, a.file_dir, name.as_bytes());
             }
             code::O => gui_launch_app(files::app_files.get()),
-            code::N => {
+            code::N if may_replace(a, c"The drawing is not saved, Ctrl+N again to throw it away") => {
                 a.px().fill(WHITE);
                 a.file_vol = -1;
                 a.file_name.clear();
                 a.saved = true;
                 draw_info(a);
                 show(a, whole());
+                crate::status!(c"New picture");
             }
             _ => {}
         }

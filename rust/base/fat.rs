@@ -91,8 +91,8 @@ struct Volumes {
     lfn_slots: ([(u32, usize); LFN_MAX], usize),
 }
 
-/// The most long name entries a name of NAME_MAX chars needs
-const LFN_MAX: usize = NAME_MAX.div_ceil(13);
+/// The most long name entries a name has: other systems allow 255 chars
+const LFN_MAX: usize = 20;
 
 /// Whether files may be written, see Settings
 pub static WRITE_ENABLED: AppState<bool> = AppState::new(false);
@@ -176,7 +176,7 @@ fn parse_boot_sector(disk: usize, start: u32, b: &[u8; SECTOR]) -> Option<Volume
     let fat_size = if fat_size16 != 0 { fat_size16 } else { fat_size32 };
     let total = if total16 != 0 { total16 } else { total32 };
     let root_sectors = (root_entries * 32).div_ceil(SECTOR as u32);
-    let data = reserved + fats * fat_size + root_sectors;
+    let data = fats.checked_mul(fat_size)?.checked_add(reserved + root_sectors)?;
 
     if fat_size == 0 || total <= data {
         return None;
@@ -810,10 +810,27 @@ fn short_name(v: &Volume, dir: u32, name: &[u8]) -> Option<([u8; 11], bool)> {
     let mut short = [b' '; 11];
     let fits = base.len() <= 8 && ext.len() <= 3 && base.iter().chain(ext).all(|&c| short_char(c) == Some(c));
 
+    let is_used = |short: &[u8; 11]| {
+        let mut used = false;
+
+        scan_dir(v, dir, |_, _, d| {
+            used = d.short == *short;
+            !used
+        });
+
+        used
+    };
+
+    // The short name of a file with a long name can be the same
     if fits {
         short[..base.len()].copy_from_slice(base);
         short[8..8 + ext.len()].copy_from_slice(ext);
-        return Some((short, false));
+
+        if !is_used(&short) {
+            return Some((short, false));
+        }
+
+        short = [b' '; 11];
     }
 
     let mut b = [0u8; 6];
@@ -858,13 +875,7 @@ fn short_name(v: &Volume, dir: u32, name: &[u8]) -> Option<([u8; 11], bool)> {
             x /= 10;
         }
 
-        let mut used = false;
-        scan_dir(v, dir, |_, _, d| {
-            used = d.short == short;
-            !used
-        });
-
-        if !used {
+        if !is_used(&short) {
             return Some((short, true));
         }
     }
@@ -971,6 +982,7 @@ fn valid_name(name: &[u8]) -> bool {
 /// of the same name is replaced.
 pub fn write_file(vol: usize, dir: u32, name: &[u8], data: &[u8]) -> Result<(), &'static str> {
     let v = check_write(vol, name)?;
+    check_dir(&v, dir)?;
 
     // The old file, if there's one
     let mut old: Option<(u32, usize, DirEntry)> = None;
@@ -1075,10 +1087,20 @@ struct Found {
 }
 
 fn find(v: &Volume, dir: u32, name: &[u8]) -> Option<Found> {
+    find_by(v, dir, |d| eq_ignore_case(d.name(), name))
+}
+
+/// By the short name, which no two files in a directory share. Long names
+/// can look the same, as they're cut and have ? for other chars.
+fn find_short(v: &Volume, dir: u32, short: &[u8; 11]) -> Option<Found> {
+    find_by(v, dir, |d| d.short == *short)
+}
+
+fn find_by(v: &Volume, dir: u32, is: impl Fn(&DirEntry) -> bool) -> Option<Found> {
     let mut found = None;
 
     scan_dir(v, dir, |lba, at, d| {
-        if eq_ignore_case(d.name(), name) {
+        if is(d) {
             found = Some(Found { lba, at, lfn: VOLUMES.get().lfn_slots, entry: *d });
             return false;
         }
@@ -1111,25 +1133,51 @@ fn remove_entry(v: &Volume, f: &Found) -> bool {
     true
 }
 
-fn check_write(vol: usize, name: &[u8]) -> Result<Volume, &'static str> {
+fn check_volume(vol: usize) -> Result<Volume, &'static str> {
     if !*WRITE_ENABLED.get() {
         return Err("Disk writing is off, turn it on in Settings");
     }
 
-    if vol >= count() {
-        return Err("No such drive");
-    }
-
-    if !valid_name(name) {
-        return Err("That name can't be used");
+    if !present(vol) {
+        return Err("The drive was taken out");
     }
 
     Ok(volume(vol))
 }
 
+fn check_write(vol: usize, name: &[u8]) -> Result<Volume, &'static str> {
+    let v = check_volume(vol)?;
+
+    if !valid_name(name) {
+        return Err("That name can't be used");
+    }
+
+    Ok(v)
+}
+
+/// Whether a folder is still there: apps keep the one their file is in,
+/// and it can be deleted meanwhile. Its first entry is "." for itself.
+fn check_dir(v: &Volume, dir: u32) -> Result<(), &'static str> {
+    if dir == 0 {
+        return Ok(());
+    }
+
+    let mut b = [0u8; SECTOR];
+
+    let ok = dir >= 2
+        && dir <= v.clusters + 1
+        && fat_entry(v, dir).is_some_and(|e| e != 0)
+        && disk_read(v.disk, cluster_lba(v, dir), 1, &mut b)
+        && b[..11] == *b".          "
+        && b[11] & ATTR_DIR != 0
+        && le16(&b, 26) == dir & 0xffff;
+
+    if ok { Ok(()) } else { Err("The folder is gone, save it elsewhere") }
+}
+
 /// A file or folder in a directory, by name, ignoring case
 pub fn find_file(vol: usize, dir: u32, name: &[u8]) -> Option<DirEntry> {
-    if vol >= count() {
+    if !present(vol) {
         return None;
     }
 
@@ -1139,6 +1187,7 @@ pub fn find_file(vol: usize, dir: u32, name: &[u8]) -> Option<DirEntry> {
 /// Make a new, empty folder in a directory
 pub fn make_dir(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
     let v = check_write(vol, name)?;
+    check_dir(&v, dir)?;
 
     if find(&v, dir, name).is_some() {
         return Err("That name is already used");
@@ -1180,10 +1229,10 @@ pub fn make_dir(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
     add_entry(vol, &v, dir, name, dot(b"           ", c)).inspect_err(|_| free_chain(&v, c))
 }
 
-/// Delete a file, or an empty folder
-pub fn delete(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
-    let v = check_write(vol, name)?;
-    let f = find(&v, dir, name).ok_or("Not found")?;
+/// Delete a file, or an empty folder, by its short name
+pub fn delete(vol: usize, dir: u32, short: &[u8; 11]) -> Result<(), &'static str> {
+    let v = check_volume(vol)?;
+    let f = find_short(&v, dir, short).ok_or("Not found")?;
 
     if f.entry.is_dir() {
         let mut one = [DirEntry::EMPTY; 1];
@@ -1203,10 +1252,15 @@ pub fn delete(vol: usize, dir: u32, name: &[u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Give a file or folder a new name, in the same directory
-pub fn rename(vol: usize, dir: u32, old: &[u8], new: &[u8]) -> Result<(), &'static str> {
+/// Give a file or folder, found by its short name, a new name in the same
+/// directory
+pub fn rename(vol: usize, dir: u32, old: &[u8; 11], new: &[u8]) -> Result<(), &'static str> {
     let v = check_write(vol, new)?;
-    let f = find(&v, dir, old).ok_or("Not found")?;
+    let f = find_short(&v, dir, old).ok_or("Not found")?;
+
+    if f.entry.name() == new {
+        return Ok(());
+    }
 
     if let Some(other) = find(&v, dir, new) {
         if (other.lba, other.at) != (f.lba, f.at) {

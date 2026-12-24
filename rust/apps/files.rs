@@ -80,8 +80,9 @@ struct State {
     mode: Mode,
     save_for: SaveFor,
     /// The name typed, and the one of the entry being renamed or deleted
-    input: Text<48>,
+    input: Text<64>,
     target: Text<72>,
+    target_short: [u8; 11],
     label: Text<72>,
     right_label: Text<16>,
 }
@@ -143,7 +144,25 @@ enum Mode {
 
 static STATE: AppSlot<State> = AppSlot::new();
 
-const INPUT_MAX: usize = 40;
+const INPUT_MAX: usize = fat::NAME_MAX;
+
+/// The most chars of a name shown in the list, next to its size
+const SHOWN_MAX: usize = 30;
+
+/// A name cut to max chars: its start, or its end while it's typed
+pub fn fit(name: &[u8], max: usize, end: bool) -> Text<72> {
+    let mut t = Text::new();
+
+    if name.len() <= max {
+        name.iter().for_each(|&c| t.push(c));
+    } else if end {
+        b"..".iter().chain(&name[name.len() + 2 - max..]).for_each(|&c| t.push(c));
+    } else {
+        name[..max - 2].iter().chain(b"..").for_each(|&c| t.push(c));
+    }
+
+    t
+}
 
 use crate::data::icon_files;
 
@@ -196,6 +215,12 @@ fn load(a: &mut State) {
     }
 
     draw_path(a);
+
+    // The file to rename or delete was in the folder shown before
+    if matches!(a.mode, Mode::Rename | Mode::Delete) {
+        set_mode(a, Mode::Browse);
+    }
+
     update_status(a);
 }
 
@@ -276,8 +301,9 @@ fn draw_path(a: &mut State) {
 fn draw_input(a: &mut State) {
     let t = theme();
     let rect = Rect::new(CONTENT_X, INPUT_Y, CONTENT_WIDTH, INPUT_HEIGHT);
-    let name = core::str::from_utf8(a.input.as_bytes()).unwrap_or("");
-    let target = core::str::from_utf8(a.target.as_bytes()).unwrap_or("");
+    let (name, target) = (fit(a.input.as_bytes(), 30, true), fit(a.target.as_bytes(), 20, false));
+    let name = core::str::from_utf8(name.as_bytes()).unwrap_or("");
+    let target = core::str::from_utf8(target.as_bytes()).unwrap_or("this");
 
     let line = match a.mode {
         Mode::Browse => text!(80, "N: New folder  F2: Rename  Del: Delete"),
@@ -344,8 +370,8 @@ fn finish(a: &mut State) {
 
     match a.mode {
         Mode::NewFolder => report(fat::make_dir(vol, dir, name), "Folder made"),
-        Mode::Rename => report(fat::rename(vol, dir, a.target.as_bytes(), name), "Renamed"),
-        Mode::Delete => report(fat::delete(vol, dir, a.target.as_bytes()), "Deleted"),
+        Mode::Rename => report(fat::rename(vol, dir, &a.target_short, name), "Renamed"),
+        Mode::Delete => report(fat::delete(vol, dir, &a.target_short), "Deleted"),
         Mode::Save => {
             let (saved, app) = match a.save_for {
                 SaveFor::Notepad => (notepad::save_as(vol, dir, name), &notepad::app_notepad),
@@ -411,7 +437,7 @@ fn input_key(a: &mut State, event: Event) -> bool {
         code::ESC => set_mode(a, Mode::Browse),
         code::ENTER if !a.input.as_bytes().is_empty() => finish(a),
         code::BKSP if !a.input.as_bytes().is_empty() => {
-            let mut t = Text::<48>::new();
+            let mut t = Text::<64>::new();
             let b = a.input.as_bytes();
             b[..b.len() - 1].iter().for_each(|&c| t.push(c));
             a.input = t;
@@ -597,7 +623,7 @@ unsafe extern "C" fn list_label(_: *mut ListWidget, index: i32) -> *const c_char
         let e = &a.entries[index as usize];
         a.label.push(b' ');
         a.label.push(b' ');
-        e.name().iter().for_each(|&c| a.label.push(c));
+        fit(e.name(), SHOWN_MAX, false).as_bytes().iter().for_each(|&c| a.label.push(c));
 
         if e.is_dir() {
             a.label.push(b'\\');
@@ -675,6 +701,7 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
         code::F2 | code::DEL => {
             let Some(e) = selected(a) else { return };
 
+            a.target_short = e.short;
             a.target.clear();
             e.name().iter().for_each(|&c| a.target.push(c));
             a.input.clear();

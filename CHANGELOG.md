@@ -2,6 +2,25 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.11b
+
+Bug fixes:
+
+- Files: Delete and Rename are cancelled when the folder changes, before
+  they could act on a file of the same name in another folder
+- Notepad, Write, Sheet, Slides: a file which doesn't fit whole is not
+  replaced by the part shown, saving asks for a new name
+- Files with names over 40 chars are saved back to the same file
+- Pictures and Player: damaged .bmp and .wav files don't stop the system
+- Saving for an app closed meanwhile, or in a deleted folder, is refused,
+  and a failed save keeps the Save dialog open
+- Sheet: formulas can depend on each other in chains of any length
+- Write: lines wrap when a ** is at their end
+- Paint: asks before an unsaved drawing is replaced
+- FAT: a new file never gets the short name of another one, and deleting a
+  file with a very long name removes all of its entries
+- Files: long names don't cover the sizes
+
 ## R0.0.11a - 2026-12-22
 
 ### Added

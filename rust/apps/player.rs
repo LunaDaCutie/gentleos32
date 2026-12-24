@@ -594,6 +594,11 @@ fn parse_wav(d: &[u8]) -> Result<(usize, usize, u32, usize, usize), &'static CSt
             return Ok((body, size.min(d.len() - body), rate as u32, channels, bits));
         }
 
+        // A damaged size could go past the end, or back to the start
+        if size >= d.len() - body {
+            break;
+        }
+
         at = body + size + (size & 1);
     }
 

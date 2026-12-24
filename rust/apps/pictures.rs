@@ -88,7 +88,7 @@ impl Bmp<'_> {
             return Err(c"%s: only uncompressed pictures are shown");
         }
 
-        if width <= 0 || height == 0 || width > SIZE_MAX || height.abs() > SIZE_MAX {
+        if width <= 0 || height == 0 || width > SIZE_MAX || height.unsigned_abs() > SIZE_MAX as u32 {
             return Err(c"%s is too big to show");
         }
 
@@ -96,7 +96,7 @@ impl Bmp<'_> {
         let stride = (w * bpp).div_ceil(32) * 4;
         let offset = le32(d, 10) as usize;
 
-        if offset + stride * h > d.len() {
+        if offset > d.len() || stride * h > d.len() - offset {
             return Err(c"%s is cut short");
         }
 
@@ -111,7 +111,7 @@ impl Bmp<'_> {
             offset,
             stride,
             bottom_up: height > 0,
-            palette: 14 + le32(d, 14) as usize,
+            palette: (le32(d, 14) as usize).min(d.len()) + 14,
             colors: if used == 0 { 1 << bpp.min(8) } else { used.min(256) },
             green_6,
         })

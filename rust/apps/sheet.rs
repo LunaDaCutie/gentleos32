@@ -42,9 +42,6 @@ const INFO_H: i32 = 8;
 const WIDTH: i32 = GRID_X + GRID_W + PADDING;
 const HEIGHT: i32 = INFO_Y + INFO_H + PADDING;
 
-/// How deep formulas may point to other formulas, more is a loop
-const DEPTH_MAX: u32 = 24;
-
 /// A .csv file bigger than this isn't opened
 const OPEN_MAX: usize = 32 * 1024;
 
@@ -53,6 +50,8 @@ struct State {
     grid: Widget,
 
     cells: [[u8; CELL_MAX]; COLS * ROWS],
+    /// What each cell is worth, see recalc
+    values: [Value; COLS * ROWS],
     col: usize,
     row: usize,
     left: usize,
@@ -61,7 +60,7 @@ struct State {
     editing: bool,
     edit: Text<CELL_MAX>,
 
-    file_name: Text<48>,
+    file_name: Text<64>,
     file_vol: i32,
     file_dir: u32,
 }
@@ -80,6 +79,8 @@ enum Value {
     Number(f64),
     Text,
     Error,
+    /// A formula not worked out yet
+    Pending,
 }
 
 fn cell(a: &State, col: usize, row: usize) -> &[u8] {
@@ -120,26 +121,56 @@ fn parse_number(s: &[u8]) -> Option<f64> {
     Some(if neg { -n } else { n })
 }
 
-fn value(a: &State, col: usize, row: usize, depth: u32) -> Value {
-    let s = cell(a, col, row);
+/// Work out a formula, Pending if it needs a cell which still is
+fn formula(a: &State, s: &[u8]) -> Value {
+    let mut p = Parser { a, s, at: 0, pending: false };
 
-    if s.is_empty() {
-        Value::Empty
-    } else if s[0] == b'=' {
-        if depth > DEPTH_MAX {
-            return Value::Error;
+    match p.expr() {
+        _ if p.pending => Value::Pending,
+        Some(n) if p.done() && n.is_finite() => Value::Number(n),
+        _ => Value::Error,
+    }
+}
+
+/// Work out all the cells after a change. Formulas wait for the ones they
+/// need, those left waiting in the end need each other: a loop.
+fn recalc(a: &mut State) {
+    let mut waiting = 0;
+
+    for i in 0..COLS * ROWS {
+        let s = cell(a, i % COLS, i / COLS);
+
+        a.values[i] = if s.is_empty() {
+            Value::Empty
+        } else if s[0] == b'=' {
+            waiting += 1;
+            Value::Pending
+        } else {
+            parse_number(s).map_or(Value::Text, Value::Number)
+        };
+    }
+
+    // Down and up in turns, as formulas can need cells above or below
+    let mut down = true;
+
+    while waiting > 0 {
+        let before = waiting;
+
+        for n in 0..COLS * ROWS {
+            let i = if down { n } else { COLS * ROWS - 1 - n };
+
+            if a.values[i] == Value::Pending {
+                a.values[i] = formula(a, &cell(a, i % COLS, i / COLS)[1..]);
+                waiting -= (a.values[i] != Value::Pending) as usize;
+            }
         }
 
-        let mut p = Parser { a, s: &s[1..], at: 0, depth };
-
-        match p.expr() {
-            Some(n) if p.done() && n.is_finite() => Value::Number(n),
-            _ => Value::Error,
+        if waiting == before {
+            a.values.iter_mut().filter(|v| **v == Value::Pending).for_each(|v| *v = Value::Error);
+            return;
         }
-    } else if let Some(n) = parse_number(s) {
-        Value::Number(n)
-    } else {
-        Value::Text
+
+        down = !down;
     }
 }
 
@@ -148,10 +179,16 @@ struct Parser<'a> {
     a: &'a State,
     s: &'a [u8],
     at: usize,
-    depth: u32,
+    pending: bool,
 }
 
 impl Parser<'_> {
+    fn value(&mut self, col: usize, row: usize) -> Value {
+        let v = self.a.values[row * COLS + col];
+        self.pending |= v == Value::Pending;
+        v
+    }
+
     fn peek(&mut self) -> u8 {
         while self.s.get(self.at) == Some(&b' ') {
             self.at += 1;
@@ -255,7 +292,7 @@ impl Parser<'_> {
 
         let (col, row) = parse_ref(name)?;
 
-        match value(self.a, col, row, self.depth + 1) {
+        match self.value(col, row) {
             Value::Empty => Some(0.0),
             Value::Number(n) => Some(n),
             _ => None,
@@ -281,14 +318,14 @@ impl Parser<'_> {
 
         for row in from.1..=to.1 {
             for col in from.0..=to.0 {
-                match value(self.a, col, row, self.depth + 1) {
+                match self.value(col, row) {
                     Value::Number(n) => {
                         sum += n;
                         count += 1;
                         min = min.min(n);
                         max = max.max(n);
                     }
-                    Value::Error => return None,
+                    Value::Error | Value::Pending => return None,
                     _ => {}
                 }
             }
@@ -384,7 +421,8 @@ fn draw_cell(a: &mut State, col: usize, row: usize) {
 
     a.win.rect(rect, bg);
 
-    let shown: Text<CELL_MAX> = match value(a, col, row, 0) {
+    let v = a.values[row * COLS + col];
+    let shown: Text<CELL_MAX> = match v {
         Value::Empty => return,
         Value::Number(n) => {
             let s = format_number(n);
@@ -397,7 +435,7 @@ fn draw_cell(a: &mut State, col: usize, row: usize) {
             cell(a, col, row).iter().for_each(|&c| out.push(c));
             out
         }
-        Value::Error => {
+        Value::Error | Value::Pending => {
             let mut out = Text::new();
             b"#ERR".iter().for_each(|&c| out.push(c));
             out
@@ -408,7 +446,7 @@ fn draw_cell(a: &mut State, col: usize, row: usize) {
     let max = ((CELL_W - 4) / CHAR_W) as usize;
     let s = shown.as_bytes();
     let s = &s[..s.len().min(max)];
-    let is_number = matches!(value(a, col, row, 0), Value::Number(_));
+    let is_number = matches!(v, Value::Number(_));
     let tx = if is_number { x + CELL_W - 3 - s.len() as i32 * CHAR_W } else { x + 2 };
 
     for (i, &c) in s.iter().enumerate() {
@@ -459,7 +497,7 @@ fn draw_info(a: &mut State) {
     a.win.text_at(GRID_X, INFO_Y, font_8x8(), c"=A1+B2  =SUM(A1:A9)  AVG MIN MAX COUNT", t.title_inact_fg, t.widget_bg);
 
     if a.file_vol >= 0 {
-        a.win.text_cr(rect, 0, font_8x8(), a.file_name.as_cstr(), t.title_inact_fg, t.widget_bg);
+        a.win.text_cr(rect, 0, font_8x8(), files::fit(a.file_name.as_bytes(), 14, false).as_cstr(), t.title_inact_fg, t.widget_bg);
     }
 
     a.win.render(rect);
@@ -497,6 +535,7 @@ fn commit(a: &mut State) {
     if a.editing {
         let s = a.edit;
         set_cell(a, a.col, a.row, s.as_bytes());
+        recalc(a);
         a.editing = false;
     }
 }
@@ -566,14 +605,15 @@ fn to_csv(a: &State, out: &mut [u8]) -> usize {
     n
 }
 
-fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
+/// Returns whether it was saved
+fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
     // At most every cell quoted, with its quotes doubled, and a comma
     let size = COLS * ROWS * (CELL_MAX * 2 + 3) + ROWS;
     let buf = unsafe { heap_alloc(size, c"Sheet file".as_ptr() as *const u8, 0) };
 
     if buf.is_null() {
         unsafe { crate::status!(c"Not enough memory to save") };
-        return;
+        return false;
     }
 
     let out = unsafe { core::slice::from_raw_parts_mut(buf, size) };
@@ -581,6 +621,8 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     let result = files::save_text(vol, dir, name, &out[..len]);
 
     unsafe { heap_free(buf) };
+
+    let saved = result.is_ok();
 
     match result {
         Ok(()) => {
@@ -600,12 +642,18 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     }
 
     draw_info(a);
+    saved
 }
 
 /// Called by the Save dialog, .csv is added to a name without extension
 pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    if !STATE.is_open() {
+        unsafe { crate::status!(c"Sheet was closed, there is nothing to save") };
+        return false;
+    }
+
     let a = STATE.get();
-    let mut full = Text::<48>::new();
+    let mut full = Text::<72>::new();
 
     name.iter().for_each(|&c| full.push(c));
 
@@ -613,9 +661,7 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
         b".csv".iter().for_each(|&c| full.push(c));
     }
 
-    save(a, vol, dir, full.as_bytes());
-
-    a.file_vol >= 0 && a.file_dir == dir && a.file_name.as_bytes() == full.as_bytes()
+    save(a, vol, dir, full.as_bytes())
 }
 
 /// Open a .csv file from Files, cells past Z or row 99 are left out
@@ -627,16 +673,23 @@ pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     }
 
     let a = STATE.get();
+    let mut all = data.len() <= OPEN_MAX;
     let data = &data[..data.len().min(OPEN_MAX)];
     let (mut col, mut row) = (0, 0);
-    let mut field = Text::<CELL_MAX>::new();
+    let mut field = Text::<{ CELL_MAX + 1 }>::new();
     let mut quoted = false;
+    let mut odd = false;
     let mut i = 0;
 
     a.cells.iter_mut().for_each(|c| *c = [0; CELL_MAX]);
 
-    let end_field = |a: &mut State, field: &mut Text<CELL_MAX>, col: usize, row: usize| {
-        if col < COLS && row < ROWS {
+    let mut end_field = |a: &mut State, field: &mut Text<{ CELL_MAX + 1 }>, col: usize, row: usize| {
+        let there = col < COLS && row < ROWS;
+
+        // Cut off if it's longer than a cell, or outside of the sheet
+        all &= field.as_bytes().len() < CELL_MAX && (there || field.as_bytes().is_empty());
+
+        if there {
             set_cell(a, col, row, field.as_bytes());
         }
 
@@ -654,6 +707,8 @@ pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
                 quoted = false;
             } else if (b' '..=b'~').contains(&c) {
                 field.push(c);
+            } else {
+                odd = true;
             }
         } else {
             match c {
@@ -668,7 +723,8 @@ pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
                     row += 1;
                 }
                 b' '..=b'~' => field.push(c),
-                _ => {}
+                b'\r' => {}
+                _ => odd = true,
             }
         }
 
@@ -676,6 +732,7 @@ pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     }
 
     end_field(a, &mut field, col, row);
+    recalc(a);
 
     a.col = 0;
     a.row = 0;
@@ -685,9 +742,20 @@ pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
-    name.iter().take(40).for_each(|&c| a.file_name.push(c));
+    name.iter().for_each(|&c| a.file_name.push(c));
+
+    // Ctrl+S must not replace the file with only a part of it
+    if !all || odd {
+        a.file_vol = -1;
+        a.file_name.clear();
+    }
+
     update(a);
     draw_info(a);
+
+    if !all || odd {
+        crate::status!(c"Not all of the file fits  \xb3  Save asks for a new name");
+    }
 }
 
 // The window
@@ -709,6 +777,9 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 
     // F12: Save as, like on Windows (Ctrl+Shift+S is the serial mouse)
     if event.key_code() == code::F12 {
+        commit(a);
+        update(a);
+
         if fat::drives() == 0 {
             crate::status!(c"Not saved: no FAT disk found");
         } else {
@@ -775,7 +846,10 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
             a.edit = t;
             a.editing = true;
         }
-        code::DEL if !a.editing => set_cell(a, a.col, a.row, b""),
+        code::DEL if !a.editing => {
+            set_cell(a, a.col, a.row, b"");
+            recalc(a);
+        }
         code::BKSP => {
             if !a.editing {
                 a.edit.clear();
@@ -856,6 +930,7 @@ unsafe extern "C" fn init_app() -> i32 {
     };
 
     a.cells.iter_mut().for_each(|c| *c = [0; CELL_MAX]);
+    a.values.fill(Value::Empty);
     a.col = 0;
     a.row = 0;
     a.left = 0;

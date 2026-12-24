@@ -53,7 +53,7 @@ struct State {
     words: usize,
     top: usize,
 
-    file_name: Text<48>,
+    file_name: Text<64>,
     file_vol: i32,
     file_dir: u32,
 }
@@ -88,11 +88,12 @@ impl State {
         while i < self.len {
             let c = self.text[i];
 
-            if i - row_start == COLS && c != b'\n' {
+            // Can be one more than a full row, after a ** split by its end
+            if i - row_start >= COLS && c != b'\n' {
                 // A full row: wrap after its last space, or right here
                 row_start = match last_space {
                     Some(s) if s > row_start => s + 1,
-                    _ => i,
+                    _ => row_start + COLS,
                 };
 
                 self.new_row(row_start, heading, self.bold_at(row_start, bold, i));
@@ -319,7 +320,7 @@ fn draw_info(a: &mut State) {
     a.win.text_at(PADDING, INFO_Y, font_8x8(), info.as_cstr(), t.widget_fg, t.widget_bg);
 
     if a.file_vol >= 0 {
-        a.win.text_cr(rect, 0, font_8x8(), a.file_name.as_cstr(), t.title_inact_fg, t.widget_bg);
+        a.win.text_cr(rect, 0, font_8x8(), files::fit(a.file_name.as_bytes(), 14, false).as_cstr(), t.title_inact_fg, t.widget_bg);
     }
 
     a.win.render(rect);
@@ -343,8 +344,12 @@ fn update(a: &mut State) {
     draw_info(a);
 }
 
-fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
-    match files::save_text(vol, dir, name, &a.text[..a.len]) {
+/// Returns whether it was saved
+fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
+    let result = files::save_text(vol, dir, name, &a.text[..a.len]);
+    let saved = result.is_ok();
+
+    match result {
         Ok(()) => {
             a.file_vol = vol as i32;
             a.file_dir = dir;
@@ -362,12 +367,18 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
     }
 
     draw_info(a);
+    saved
 }
 
 /// Called by the Save dialog, .md is added to a name without extension
 pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
+    if !STATE.is_open() {
+        unsafe { crate::status!(c"Write was closed, there is nothing to save") };
+        return false;
+    }
+
     let a = STATE.get();
-    let mut full = Text::<48>::new();
+    let mut full = Text::<72>::new();
 
     name.iter().for_each(|&c| full.push(c));
 
@@ -375,9 +386,7 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
         b".md".iter().for_each(|&c| full.push(c));
     }
 
-    save(a, vol, dir, full.as_bytes());
-
-    a.file_vol >= 0 && a.file_dir == dir && a.file_name.as_bytes() == full.as_bytes()
+    save(a, vol, dir, full.as_bytes())
 }
 
 /// Open a .md file from Files, in place of the text there
@@ -389,6 +398,8 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     }
 
     let a = STATE.get();
+    let mut full = false;
+    let mut odd = false;
     a.reset();
 
     for &c in data {
@@ -396,11 +407,14 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
             b'\r' => continue,
             b'\t' => b' ',
             b'\n' | b' '..=b'~' => c,
-            _ => b'?',
+            _ => {
+                odd = true;
+                b'?'
+            }
         };
 
         if !a.insert_bytes(&[c]) {
-            crate::status!(c"The file is long, only the first %u chars are shown", TEXT_MAX as u32);
+            full = true;
             break;
         }
     }
@@ -409,8 +423,21 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
-    name.iter().take(40).for_each(|&c| a.file_name.push(c));
+    name.iter().for_each(|&c| a.file_name.push(c));
+
+    // Ctrl+S must not replace the file with only a part of it
+    if full || odd {
+        a.file_vol = -1;
+        a.file_name.clear();
+    }
+
     update(a);
+
+    if full {
+        crate::status!(c"Too long, only the start is shown  \xb3  Save asks for a new name");
+    } else if odd {
+        crate::status!(c"Some chars are shown as ?  \xb3  Save asks for a new name");
+    }
 }
 
 /// The wheel moves like the arrow keys
