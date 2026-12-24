@@ -19,7 +19,7 @@ use crate::kernel::event::Event;
 use crate::kernel::timer::krn_timer_get_msecs;
 use crate::os::AppState;
 use crate::text;
-use core::ffi::c_char;
+use core::ffi::{c_char, CStr};
 use core::ptr::null;
 
 const PADDING: i32 = 6;
@@ -85,6 +85,48 @@ struct State {
     target_short: [u8; 11],
     label: Text<72>,
     right_label: Text<16>,
+}
+
+// What would lose changes, see Warning
+pub const LOSE_CLOSE: u8 = 1;
+pub const LOSE_OPEN: u8 = 2;
+pub const LOSE_NEW: u8 = 3;
+
+/// The second try has to come after a double click, and while the user
+/// still knows about the warning
+const AGAIN_MIN_MSECS: u32 = 500;
+const AGAIN_MAX_MSECS: u32 = 15000;
+
+/// Warns once before unsaved changes are lost, doing it again goes on
+pub struct Warning {
+    what: u8,
+    at: u32,
+}
+
+impl Warning {
+    pub fn clear(&mut self) {
+        self.what = 0;
+    }
+
+    /// Whether the user was warned about this just before, else warn now
+    pub fn again(&mut self, what: u8, msg: &CStr) -> bool {
+        let now = krn_timer_get_msecs();
+        let passed = now.wrapping_sub(self.at);
+
+        if self.what == what && (AGAIN_MIN_MSECS..=AGAIN_MAX_MSECS).contains(&passed) {
+            self.what = 0;
+            return true;
+        }
+
+        // A double click doesn't start the wait over
+        if self.what != what || passed > AGAIN_MAX_MSECS {
+            self.what = what;
+            self.at = now;
+        }
+
+        unsafe { crate::status!(c"%s", msg.as_ptr()) };
+        false
+    }
 }
 
 /// The app the Save dialog saves for

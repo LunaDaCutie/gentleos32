@@ -53,6 +53,10 @@ struct State {
     words: usize,
     top: usize,
 
+    /// Changed since it was opened or saved
+    unsaved: bool,
+    warning: files::Warning,
+
     file_name: Text<64>,
     file_vol: i32,
     file_dir: u32,
@@ -351,6 +355,7 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
 
     match result {
         Ok(()) => {
+            a.unsaved = false;
             a.file_vol = vol as i32;
             a.file_dir = dir;
             a.file_name.clear();
@@ -391,6 +396,14 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
 
 /// Open a .md file from Files, in place of the text there
 pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
+    if STATE.is_open() {
+        let a = STATE.get();
+
+        if a.unsaved && !a.warning.again(files::LOSE_OPEN, c"Write has unsaved changes  \xb3  Open again to lose them") {
+            return;
+        }
+    }
+
     gui_launch_app(app_write.get());
 
     if !STATE.is_open() {
@@ -420,6 +433,7 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     }
 
     a.cursor = 0;
+    a.unsaved = false;
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
@@ -450,6 +464,14 @@ unsafe extern "C" fn on_wheel(window: *mut Window, steps: i32) {
     }
 }
 
+/// Every edit makes the text longer or shorter
+fn note_edit(a: &mut State, old_len: usize) {
+    if a.len != old_len {
+        a.unsaved = true;
+        a.warning.clear();
+    }
+}
+
 unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
     let a = STATE.get();
     let mods = event.key_mods();
@@ -464,6 +486,8 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
 
         return;
     }
+
+    let len = a.len;
 
     if mods & KEY_MOD_CTRL != 0 {
         match event.key_code() {
@@ -488,6 +512,7 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
             _ => return,
         }
 
+        note_edit(a, len);
         update(a);
         return;
     }
@@ -523,6 +548,7 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
         }
     }
 
+    note_edit(a, len);
     update(a);
 }
 
@@ -551,6 +577,12 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
+    let a = STATE.get();
+
+    if a.unsaved && !a.warning.again(files::LOSE_CLOSE, c"Changes are not saved  \xb3  Close again to lose them") {
+        return;
+    }
+
     STATE.close(window, &app_write);
 }
 
@@ -561,6 +593,8 @@ unsafe extern "C" fn init_app() -> i32 {
 
     a.reset();
     a.file_name.clear();
+    a.unsaved = false;
+    a.warning.clear();
     a.file_vol = -1;
     a.file_dir = 0;
 

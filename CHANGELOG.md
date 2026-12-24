@@ -2,6 +2,12 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.11c
+
+- Notepad, Write, Sheet, Slides and Paint warn before unsaved changes are
+  lost, when they're closed or another file is opened: doing it again
+  within 15 seconds goes on
+
 ## R0.0.11b
 
 Bug fixes:

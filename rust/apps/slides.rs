@@ -91,6 +91,10 @@ struct State {
     /// Whether the last save worked
     saved: bool,
 
+    /// Changed since it was opened or saved
+    unsaved: bool,
+    warning: files::Warning,
+
     file_name: Text<64>,
     file_vol: i32,
     file_dir: u32,
@@ -195,6 +199,11 @@ fn field_max(f: usize) -> usize {
     if f == 0 { TITLE_MAX - 1 } else { POINT_MAX - 1 }
 }
 
+fn changed(a: &mut State) {
+    a.unsaved = true;
+    a.warning.clear();
+}
+
 fn insert(a: &mut State, ch: u8) {
     let (f, col) = (a.field, a.col);
     let len = a.slides[a.current].field(f).len();
@@ -207,6 +216,7 @@ fn insert(a: &mut State, ch: u8) {
     b.copy_within(col..len, col + 1);
     b[col] = ch;
     a.col += 1;
+    changed(a);
 }
 
 fn delete_at(a: &mut State, col: usize) {
@@ -220,6 +230,7 @@ fn delete_at(a: &mut State, col: usize) {
     let b = a.slides[a.current].field_mut(f);
     b.copy_within(col + 1..len, col);
     b[len - 1] = 0;
+    changed(a);
 }
 
 fn go_field(a: &mut State, f: usize) {
@@ -243,6 +254,7 @@ fn new_slide(a: &mut State) {
     a.slides.copy_within(at..a.count, at + 1);
     a.slides[at] = Slide::EMPTY;
     a.count += 1;
+    changed(a);
     go_slide(a, at);
 }
 
@@ -254,6 +266,7 @@ fn delete_slide(a: &mut State) {
         a.count -= 1;
     }
 
+    changed(a);
     go_slide(a, a.current);
 }
 
@@ -820,6 +833,7 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) {
             unsafe { files::refresh() };
         }
         Ok(()) => {
+            a.unsaved = false;
             a.file_vol = vol as i32;
             a.file_dir = dir;
             a.file_name.clear();
@@ -860,6 +874,14 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
 
 /// Open a .sld file from Files
 pub unsafe fn open_sld(name: &[u8], data: &[u8], vol: usize, dir: u32) {
+    if STATE.is_open() {
+        let a = STATE.get();
+
+        if a.unsaved && !a.warning.again(files::LOSE_OPEN, c"Slides has unsaved changes  \xb3  Open again to lose them") {
+            return;
+        }
+    }
+
     gui_launch_app(app_slides.get());
 
     if !STATE.is_open() {
@@ -871,6 +893,7 @@ pub unsafe fn open_sld(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     let all = load_sld(a, data);
     a.showing = false;
     go_slide(a, 0);
+    a.unsaved = false;
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
@@ -1022,6 +1045,12 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
+    let a = STATE.get();
+
+    if a.unsaved && !a.warning.again(files::LOSE_CLOSE, c"Changes are not saved  \xb3  Close again to lose them") {
+        return;
+    }
+
     STATE.close(window, &app_slides);
 }
 
@@ -1037,6 +1066,8 @@ unsafe extern "C" fn init_app() -> i32 {
     a.col = 0;
     a.showing = false;
     a.file_name.clear();
+    a.unsaved = false;
+    a.warning.clear();
     a.file_vol = -1;
     a.file_dir = 0;
 

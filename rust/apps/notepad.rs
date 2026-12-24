@@ -233,6 +233,10 @@ const TAB_SPACES: usize = 4;
 struct State {
     win: AppWindow<{ (WIDTH * HEIGHT) as usize }, 2>,
     top: i32, // The first row shown
+    /// Changed since it was opened or saved
+    unsaved: bool,
+    warning: super::files::Warning,
+
     file_name: Text<64>,
     /// Where the file is: its drive, or -1 if not saved yet, and folder
     file_vol: i32,
@@ -366,6 +370,8 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
         }
     }
 
+    let len = rust_notepad_len();
+
     match event.key_code() {
         code::LEFT => rust_notepad_move(MOVE_LEFT),
         code::RIGHT => rust_notepad_move(MOVE_RIGHT),
@@ -393,7 +399,13 @@ unsafe extern "C" fn on_key_down(_: *mut Window, event: Event) {
         }
     }
 
-    update(STATE.get());
+    // Every edit makes the text longer or shorter
+    if rust_notepad_len() != len {
+        a.unsaved = true;
+        a.warning.clear();
+    }
+
+    update(a);
 }
 
 /// Save the text to a file, with CR LF line ends like DOS and Windows
@@ -430,6 +442,7 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
 
     match result {
         Ok(()) => {
+            a.unsaved = false;
             a.file_vol = vol as i32;
             a.file_dir = dir;
             a.file_name.clear();
@@ -486,6 +499,14 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
 /// Open the text of a file in Notepad, in place of what was there. It is
 /// saved back to vol and dir.
 pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
+    if STATE.is_open() {
+        let a = STATE.get();
+
+        if a.unsaved && !a.warning.again(super::files::LOSE_OPEN, c"Notepad has unsaved changes  \xb3  Open again to lose them") {
+            return;
+        }
+    }
+
     gui_launch_app(app_notepad.get());
 
     if !STATE.is_open() {
@@ -517,6 +538,7 @@ pub unsafe fn open_text(name: &[u8], data: &[u8], vol: usize, dir: u32) {
 
     EDITOR.get().cursor = 0;
     a.top = 0;
+    a.unsaved = false;
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
@@ -562,6 +584,12 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
+    let a = STATE.get();
+
+    if a.unsaved && !a.warning.again(super::files::LOSE_CLOSE, c"Changes are not saved  \xb3  Close again to lose them") {
+        return;
+    }
+
     STATE.close(window, &app_notepad);
 }
 
@@ -572,6 +600,8 @@ unsafe extern "C" fn init_app() -> i32 {
 
     rust_notepad_reset();
     a.file_name.clear();
+    a.unsaved = false;
+    a.warning.clear();
     a.file_vol = -1;
     a.file_dir = 0;
 

@@ -60,6 +60,10 @@ struct State {
     editing: bool,
     edit: Text<CELL_MAX>,
 
+    /// Changed since it was opened or saved
+    unsaved: bool,
+    warning: files::Warning,
+
     file_name: Text<64>,
     file_vol: i32,
     file_dir: u32,
@@ -526,9 +530,14 @@ fn update(a: &mut State) {
 fn set_cell(a: &mut State, col: usize, row: usize, s: &[u8]) {
     let c = &mut a.cells[row * COLS + col];
     let n = s.len().min(CELL_MAX - 1);
+    let mut new = [0; CELL_MAX];
+    new[..n].copy_from_slice(&s[..n]);
 
-    *c = [0; CELL_MAX];
-    c[..n].copy_from_slice(&s[..n]);
+    if *c != new {
+        *c = new;
+        a.unsaved = true;
+        a.warning.clear();
+    }
 }
 
 fn commit(a: &mut State) {
@@ -626,6 +635,7 @@ fn save(a: &mut State, vol: usize, dir: u32, name: &[u8]) -> bool {
 
     match result {
         Ok(()) => {
+            a.unsaved = false;
             a.file_vol = vol as i32;
             a.file_dir = dir;
             a.file_name.clear();
@@ -666,6 +676,19 @@ pub fn save_as(vol: usize, dir: u32, name: &[u8]) -> bool {
 
 /// Open a .csv file from Files, cells past Z or row 99 are left out
 pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
+    if STATE.is_open() {
+        let a = STATE.get();
+
+        if a.editing {
+            commit(a);
+            update(a);
+        }
+
+        if a.unsaved && !a.warning.again(files::LOSE_OPEN, c"Sheet has unsaved changes  \xb3  Open again to lose them") {
+            return;
+        }
+    }
+
     gui_launch_app(app_sheet.get());
 
     if !STATE.is_open() {
@@ -739,6 +762,7 @@ pub unsafe fn open_csv(name: &[u8], data: &[u8], vol: usize, dir: u32) {
     a.left = 0;
     a.top = 0;
     a.editing = false;
+    a.unsaved = false;
     a.file_vol = vol as i32;
     a.file_dir = dir;
     a.file_name.clear();
@@ -921,6 +945,17 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
 }
 
 unsafe extern "C" fn close_window(window: *mut Window) {
+    let a = STATE.get();
+
+    if a.editing {
+        commit(a);
+        update(a);
+    }
+
+    if a.unsaved && !a.warning.again(files::LOSE_CLOSE, c"Changes are not saved  \xb3  Close again to lose them") {
+        return;
+    }
+
     STATE.close(window, &app_sheet);
 }
 
@@ -938,6 +973,8 @@ unsafe extern "C" fn init_app() -> i32 {
     a.editing = false;
     a.edit.clear();
     a.file_name.clear();
+    a.unsaved = false;
+    a.warning.clear();
     a.file_vol = -1;
     a.file_dir = 0;
 
