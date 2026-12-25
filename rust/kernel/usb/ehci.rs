@@ -14,7 +14,7 @@ use crate::kernel::pci::PciDev;
 use crate::krn_print;
 use crate::os::AppState;
 
-const MAX: usize = 2;
+const MAX: usize = 4;
 const QTDS: usize = 4;
 
 // Operational registers, as offsets in words
@@ -89,7 +89,7 @@ fn left(t: *mut u32) -> usize {
 }
 
 /// Run qTDs 0..n of a device's endpoint, until the last is done
-fn run(c: &Ctl, dev: &Dev, ep: u8, mps: u16, n: usize) -> Result<(), ()> {
+fn run(c: &Ctl, dev: &Dev, ep: u8, mps: u16, n: usize, msecs: u32) -> Result<(), ()> {
     let qh = c.qh;
 
     // Endpoint: address, number, high speed, toggles from the qTDs, the
@@ -112,7 +112,7 @@ fn run(c: &Ctl, dev: &Dev, ep: u8, mps: u16, n: usize) -> Result<(), ()> {
 
     // Done when the last qTD is: a short packet goes to the status qTD in
     // a control transfer, and bulk transfers have only one qTD
-    let done = wait_for(2000, || {
+    let done = wait_for(msecs, || {
         failed = (0..n).any(|k| {
             let tok = rd(unsafe { qtd(c, k).add(2) });
             tok & ACTIVE == 0 && tok & ERRORS != 0
@@ -161,7 +161,7 @@ pub fn control(i: usize, dev: &Dev, setup: *mut u8, data: *mut u8, len: usize, i
     set_qtd(qtd(c, status_at), TERMINATE, TERMINATE, status, true, 0, 0);
     n += 1;
 
-    run(c, dev, 0, dev.mps0, n)?;
+    run(c, dev, 0, dev.mps0, n, 2000)?;
 
     if rd(unsafe { qtd(c, status_at).add(2) }) & ACTIVE != 0 {
         return Err(());
@@ -176,7 +176,7 @@ pub fn bulk(i: usize, dev: &Dev, ep: &mut Ep, input: bool, data: *mut u8, len: u
     let mps = ep.mps.max(64) as usize;
 
     set_qtd(qtd(c, 0), TERMINATE, TERMINATE, pid, ep.toggle, len, phys(data));
-    let result = run(c, dev, ep.num, mps as u16, 1);
+    let result = run(c, dev, ep.num, mps as u16, 1, super::BULK_MSECS);
     let done = len - left(qtd(c, 0));
 
     // The toggle flips for each packet, a zero length one too

@@ -45,6 +45,112 @@ krn_core_mboot_header:
 
 global krn_core_asm_main:function
 krn_core_asm_main:
+    cli
+    cld
+
+    ; The BSS and the stack are above 1 MB, so A20 has to be on first.
+    ; No stack yet: a20_test returns to EBP. EBX has the info structure.
+    mov  ebp, .a20_1
+    jmp  .a20_test
+.a20_1:
+    je   .a20_on
+
+    ; Try the fast A20 gate
+    in   al, 0x92
+    test al, 0x02
+    jnz  .a20_kbd
+    or   al, 0x02
+    and  al, 0xfe
+    out  0x92, al
+    mov  ebp, .a20_2
+    jmp  .a20_test
+.a20_2:
+    je   .a20_on
+
+    ; Try the keyboard controller: read its output port, set the A20 bit
+.a20_kbd:
+    mov  ebp, .kbd_1
+    mov  ah, 0xad               ; Disable the keyboard
+    jmp  .kbd_cmd
+.kbd_1:
+    mov  ebp, .kbd_2
+    mov  ah, 0xd0               ; Read the output port
+    jmp  .kbd_cmd
+.kbd_2:
+    mov  ecx, 0x100000
+.kbd_read:
+    in   al, 0x64
+    test al, 0x01
+    jnz  .kbd_got
+    dec  ecx
+    jnz  .kbd_read
+.kbd_got:
+    in   al, 0x60
+    mov  dl, al
+    or   dl, 0x03               ; A20, and not in reset
+    mov  ebp, .kbd_3
+    mov  ah, 0xd1               ; Write the output port
+    jmp  .kbd_cmd
+.kbd_3:
+    mov  ecx, 0x100000
+.kbd_wait:
+    in   al, 0x64
+    test al, 0x02
+    jz   .kbd_write
+    dec  ecx
+    jnz  .kbd_wait
+.kbd_write:
+    mov  al, dl
+    out  0x60, al
+    mov  ebp, .kbd_4
+    mov  ah, 0xae               ; Enable the keyboard
+    jmp  .kbd_cmd
+.kbd_4:
+
+    ; It can take a moment
+    mov  esi, 0x10000
+    mov  ebp, .a20_3
+.a20_again:
+    jmp  .a20_test
+.a20_3:
+    je   .a20_on
+    dec  esi
+    jnz  .a20_again
+
+    ; There's no way to go on, say so if the screen shows text
+    mov  dword [0xb8000], 0x4f324f41    ; "A2"
+    mov  dword [0xb8004], 0x4f214f30    ; "0!"
+.halt:
+    hlt
+    jmp  .halt
+
+    ; Send the command AH to the keyboard controller, return to EBP
+.kbd_cmd:
+    mov  ecx, 0x100000
+.kbd_cmd_wait:
+    in   al, 0x64
+    test al, 0x02
+    jz   .kbd_cmd_send
+    dec  ecx
+    jnz  .kbd_cmd_wait
+.kbd_cmd_send:
+    mov  al, ah
+    out  0x64, al
+    jmp  ebp
+
+    ; ZF is set if A20 is on: with it off, both addresses are the same
+.a20_test:
+    mov  cl, [0x500]
+    mov  ch, [0x100500]
+    mov  byte [0x500], 0xff
+    mov  byte [0x100500], 0x00
+    mov  al, [0x500]
+    mov  [0x100500], ch
+    mov  [0x500], cl
+    cmp  al, 0xff
+    jmp  ebp
+
+.a20_on:
     ; Clear BSS memory
     mov  edi, krn_link_bss_start
     mov  ecx, krn_link_bss_end

@@ -47,6 +47,7 @@ struct State {
     disk: usize,
     status: Text<48>,
     error: bool,
+    warning: super::files::Warning,
 }
 
 static STATE: AppSlot<State> = AppSlot::new();
@@ -129,8 +130,9 @@ unsafe extern "C" fn on_install_down(widget: *mut Widget, event: Event, pos: Poi
     ask(STATE.get());
 }
 
-unsafe extern "C" fn on_restart_down(_: *mut Widget, _: Event, _: Point) {
-    crate::kernel::ps2::krn_ps2_reboot();
+unsafe extern "C" fn on_restart_down(widget: *mut Widget, event: Event, pos: Point) {
+    gui_button_on_pointer_down(widget, event, pos);
+    super::files::restart(&mut STATE.get().warning);
 }
 
 unsafe extern "C" fn on_list_down(_: *mut Widget, _: Event, pos: Point) {

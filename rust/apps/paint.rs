@@ -665,6 +665,11 @@ unsafe fn free(a: &mut State) {
     a.cache = null_mut();
 }
 
+/// Whether a restart would lose the drawing
+pub fn unsaved() -> bool {
+    STATE.is_open() && !STATE.get().saved
+}
+
 unsafe extern "C" fn close_window(window: *mut Window) {
     let a = STATE.get();
 

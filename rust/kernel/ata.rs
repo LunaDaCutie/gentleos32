@@ -5,8 +5,10 @@
 //
 // Looks for disks on the two standard channels, and reads them with
 // programmed I/O (PIO). The CPU waits for each sector, without interrupts,
-// which is simple and fast enough for files.
+// which is simple and fast enough for files. The SATA disks of
+// kernel/ahci.rs are numbered after them.
 
+use super::ahci;
 use super::cpu::{inb, inw, outb, outw};
 use crate::krn_print;
 use crate::os::AppState;
@@ -42,14 +44,16 @@ const TIMEOUT: u32 = 1_000_000;
 /// The channels: base port and control port
 const CHANNELS: [(u16, u16); 2] = [(0x1f0, 0x3f6), (0x170, 0x376)];
 
-pub const DISKS_MAX: usize = 4;
+pub const DISKS_MAX: usize = 8;
 
 #[derive(Clone, Copy)]
 pub struct Disk {
     pub base: u16,
     pub control: u16,
     pub slave: bool,
-    /// Number of sectors, with 28-bit addresses (disks up to 128 GB)
+    /// The number of a SATA disk in kernel/ahci.rs, the rest is for IDE
+    pub sata: Option<usize>,
+    /// Number of sectors: IDE disks have 28-bit addresses, up to 128 GB
     pub sectors: u32,
     pub model: [u8; 40],
 }
@@ -107,6 +111,28 @@ fn select(base: u16, control: u16, slave: bool, lba_top: u8) {
     delay(control);
 }
 
+/// The model name has the two bytes of each word swapped
+fn set_model(disk: &mut Disk, words: &[u16; 256]) {
+    for i in 0..20 {
+        disk.model[2 * i] = (words[27 + i] >> 8) as u8;
+        disk.model[2 * i + 1] = words[27 + i] as u8;
+    }
+}
+
+/// A SATA disk, from its IDENTIFY data
+fn sata_disk(number: usize, words: &[u16; 256]) -> Disk {
+    let mut sectors = words[60] as u32 | (words[61] as u32) << 16;
+
+    if ahci::lba48(number) {
+        let all = (0..4).fold(0u64, |n, i| n | (words[100 + i] as u64) << (16 * i));
+        sectors = sectors.max(all.min(u32::MAX as u64) as u32);
+    }
+
+    let mut disk = Disk { base: 0, control: 0, slave: false, sata: Some(number), sectors, model: [b' '; 40] };
+    set_model(&mut disk, words);
+    disk
+}
+
 fn identify(base: u16, control: u16, slave: bool) -> Option<Disk> {
     select(base, control, slave, 0);
 
@@ -145,15 +171,12 @@ fn identify(base: u16, control: u16, slave: bool) -> Option<Disk> {
         base,
         control,
         slave,
+        sata: None,
         sectors: words[60] as u32 | (words[61] as u32) << 16,
         model: [b' '; 40],
     };
 
-    // The model name has the two bytes of each word swapped
-    for i in 0..20 {
-        disk.model[2 * i] = (words[27 + i] >> 8) as u8;
-        disk.model[2 * i + 1] = words[27 + i] as u8;
-    }
+    set_model(&mut disk, &words);
 
     if disk.sectors == 0 {
         return None;
@@ -186,6 +209,10 @@ pub fn read(index: usize, lba: u32, count: usize, buf: &mut [u8]) -> bool {
 
     if buf.len() < count * SECTOR_SIZE || lba as u64 + count as u64 > d.sectors as u64 {
         return false;
+    }
+
+    if let Some(n) = d.sata {
+        return ahci::read(n, lba, &mut buf[..count * SECTOR_SIZE]);
     }
 
     let mut done = 0;
@@ -241,6 +268,10 @@ pub fn write(index: usize, lba: u32, count: usize, buf: &[u8]) -> bool {
         return false;
     }
 
+    if let Some(n) = d.sata {
+        return ahci::write(n, lba, &buf[..count * SECTOR_SIZE]);
+    }
+
     let mut done = 0;
 
     while done < count {
@@ -288,7 +319,7 @@ pub fn write(index: usize, lba: u32, count: usize, buf: &[u8]) -> bool {
 pub fn krn_ata_init() {
     let disks = DISKS.get();
 
-    krn_print!("Initializing ATA disks... ");
+    krn_print!("Initializing hard disks... ");
 
     for (base, control) in CHANNELS {
         outb(CONTROL_NO_IRQ, control);
@@ -304,6 +335,13 @@ pub fn krn_ata_init() {
             }
         }
     }
+
+    ahci::init(|number, words| {
+        if disks.count < DISKS_MAX {
+            disks.list[disks.count] = sata_disk(number, words);
+            disks.count += 1;
+        }
+    });
 
     krn_print!("found %u\n", disks.count as u32);
 

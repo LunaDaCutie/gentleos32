@@ -13,7 +13,8 @@ use crate::kernel::pci::PciDev;
 use crate::krn_print;
 use crate::os::AppState;
 
-const MAX: usize = 4;
+/// Some chipsets have six, of two ports each
+const MAX: usize = 8;
 const INTS: usize = 4;
 const TDS: usize = 72;
 
@@ -102,7 +103,7 @@ fn wanted(t: *mut u32) -> usize {
 
 /// Run TDs 0..n, chained, until done, an error or a short packet.
 /// Returns how many TDs ran.
-fn run(c: &Ctl, n: usize) -> Result<usize, ()> {
+fn run(c: &Ctl, n: usize, msecs: u32) -> Result<usize, ()> {
     for k in 0..n {
         let next = if k + 1 < n { phys(td(c, k + 1)) | DEPTH } else { TERMINATE };
         wr(td(c, k), next);
@@ -113,7 +114,7 @@ fn run(c: &Ctl, n: usize) -> Result<usize, ()> {
 
     let mut result = Err(());
 
-    wait_for(2000, || {
+    wait_for(msecs, || {
         for k in 0..n {
             let t = td(c, k);
             let st = rd(unsafe { t.add(1) });
@@ -188,26 +189,39 @@ pub fn control(i: usize, dev: &Dev, setup: *mut u8, data: *mut u8, len: usize, i
 
     set_td(td(c, 0), 0, status(dev, false), token(PID_SETUP, dev, 0, false, 8), phys(setup));
     let n = data_tds(c, 1, dev, 0, dev.mps0 as usize, input, true, data, len).ok_or(())?;
-    let ran = run(c, 1 + n)?;
+    let ran = run(c, 1 + n, 2000)?;
     let got = sum(c, 1, ran.min(1 + n));
 
     // The status stage, in the other direction
     let pid = if input && len > 0 { PID_OUT } else { PID_IN };
     set_td(td(c, 0), 0, status(dev, false), token(pid, dev, 0, true, 0), 0);
-    run(c, 1)?;
+    run(c, 1, 2000)?;
 
     Ok(got)
 }
 
 pub fn bulk(i: usize, dev: &Dev, ep: &mut Ep, input: bool, data: *mut u8, len: usize) -> Result<usize, ()> {
-    let c = &CTLS.get().list[i];
-    let n = data_tds(c, 0, dev, ep.num, ep.mps.max(8) as usize, input, ep.toggle, data, len).ok_or(())?;
+    // As many packets at a time as there are TDs: small ones need more
+    let most = ep.mps.max(8) as usize * 64;
+    let mut done = 0;
 
-    if n == 0 {
-        return Ok(0);
+    while done < len {
+        let want = (len - done).min(most);
+        let got = bulk_part(i, dev, ep, input, unsafe { data.add(done) }, want)?;
+        done += got;
+
+        if got < want {
+            break;
+        }
     }
 
-    let ran = run(c, n);
+    Ok(done)
+}
+
+fn bulk_part(i: usize, dev: &Dev, ep: &mut Ep, input: bool, data: *mut u8, len: usize) -> Result<usize, ()> {
+    let c = &CTLS.get().list[i];
+    let n = data_tds(c, 0, dev, ep.num, ep.mps.max(8) as usize, input, ep.toggle, data, len).ok_or(())?;
+    let ran = run(c, n, super::BULK_MSECS);
 
     // The toggle flips for each packet that went through
     let went = (0..n).filter(|&k| rd(unsafe { td(c, k).add(1) }) & (ACTIVE | ERRORS) == 0).count();

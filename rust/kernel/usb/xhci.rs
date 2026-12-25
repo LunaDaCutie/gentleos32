@@ -124,9 +124,11 @@ struct EpState {
     last: u32,
     len: u32,
     buf: u32,
+    /// A report failed, see revive
+    failed: bool,
 }
 
-const EP_NONE: EpState = EpState { done: None, residual: 0, last: 0, len: 0, buf: 0 };
+const EP_NONE: EpState = EpState { done: None, residual: 0, last: 0, len: 0, buf: 0, failed: false };
 
 #[derive(Clone, Copy)]
 struct Slot {
@@ -414,7 +416,7 @@ pub fn control(i: usize, dev: &Dev, setup: *mut u8, data: *mut u8, len: usize, i
 pub fn bulk(i: usize, dev: &Dev, ep: &mut super::Ep, input: bool, data: *mut u8, len: usize) -> Result<usize, ()> {
     let dci = ep.num as usize * 2 + input as usize;
     let trb = [phys(data), 0, len as u32, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP];
-    let residual = transfer(i, dev.slot as usize, dci, &[trb], 5000)?;
+    let residual = transfer(i, dev.slot as usize, dci, &[trb], super::BULK_MSECS)?;
     Ok(len.saturating_sub(residual as usize))
 }
 
@@ -426,7 +428,7 @@ pub fn int_add(i: usize, dev: &Dev, num: u8, mps: u16, buf: *mut u8) -> Option<u
     let r = ring_of(i, slot, dci)?;
 
     let s = &mut ctl(i).slots[slot];
-    s.eps[dci] = EpState { done: None, residual: 0, last: 0, len: mps as u32, buf: phys(buf) };
+    s.eps[dci] = EpState { done: None, residual: 0, last: 0, len: mps as u32, buf: phys(buf), failed: false };
     s.eps[dci].last = s.rings[r].push(phys(buf), 0, mps as u32, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP);
     wr(at(ctl(i).db, slot), dci as u32);
 
@@ -450,7 +452,35 @@ pub fn int_poll(i: usize, handle: usize) -> Option<Result<usize, ()>> {
 
             Some(Ok(ep.len.saturating_sub(ep.residual) as usize))
         }
-        _ => Some(Err(())),
+        _ => {
+            s.eps[dci].failed = true;
+            Some(Err(()))
+        }
+    }
+}
+
+/// An error halts the endpoint of a keyboard, mouse or hub. Commands get
+/// it going again, which can't wait in the timer interrupt.
+pub fn revive(i: usize) {
+    for slot in 1..=SLOTS {
+        for r in 1..RINGS {
+            let dci = ctl(i).slots[slot].dcis[r] as usize;
+
+            if dci == 0 || !ctl(i).slots[slot].eps[dci].failed {
+                continue;
+            }
+
+            ctl(i).slots[slot].eps[dci].failed = false;
+            recover(i, slot, dci, true);
+
+            let _lock = Lock::new();
+            let s = &mut ctl(i).slots[slot];
+            let ep = s.eps[dci];
+            s.eps[dci].done = None;
+            s.eps[dci].residual = 0;
+            s.eps[dci].last = s.rings[r].push(ep.buf, 0, ep.len, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP);
+            wr(at(ctl(i).db, slot), dci as u32);
+        }
     }
 }
 

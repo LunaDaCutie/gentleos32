@@ -46,7 +46,7 @@ pub const E_OK: i32 = 0;
 pub const E_NOT_ENOUGH_MEMORY: i32 = 1;
 pub const E_TOO_MANY_WINDOWS: i32 = 2;
 
-pub const VERSION: &CStr = c"R0.0.11c";
+pub const VERSION: &CStr = c"R0.0.12a";
 pub const CREDIT_NAME: &str = "Luna";
 pub const CREDIT_ORIGINAL: &str = "luke8086";
 

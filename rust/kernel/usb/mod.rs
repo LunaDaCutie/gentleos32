@@ -31,6 +31,10 @@ pub const SPEED_SUPER: u8 = 3;
 
 /// The biggest transfer at a time, a page
 pub const XFER_MAX: usize = 4096;
+/// How long a drive may take, they can stop to erase their flash
+pub const BULK_MSECS: u32 = 10000;
+/// The biggest report of a keyboard, mouse or hub
+pub const REPORT_MAX: usize = 64;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Hc {
@@ -60,7 +64,7 @@ pub struct Ep {
 
 /// Memory for the controllers, which must not move and is never freed.
 /// From the heap, as the kernel must fit below 640 KB.
-const ARENA_SIZE: usize = 96 * 1024;
+const ARENA_SIZE: usize = 160 * 1024;
 
 static ARENA: AtomicUsize = AtomicUsize::new(0);
 /// Set after boot: the drives found while booting are added by fat_init,
@@ -133,7 +137,7 @@ pub fn dma_alloc_reuse(n: usize) -> *mut u8 {
     let b = BUFFERS.get();
 
     if b.reports[n].is_null() {
-        b.reports[n] = dma_alloc(16, 16);
+        b.reports[n] = dma_alloc(REPORT_MAX, REPORT_MAX);
     }
 
     b.reports[n]
@@ -597,6 +601,10 @@ fn check_ports(all: bool) {
         for p in 0..ohci::ports(i) {
             port_event(Hc::Ohci(i), p, ohci::check_port(i, p, all));
         }
+    }
+
+    for i in 0..xhci::count() {
+        xhci::revive(i);
     }
 
     // The hubs

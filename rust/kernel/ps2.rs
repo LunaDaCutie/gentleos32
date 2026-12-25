@@ -14,6 +14,7 @@ use crate::krn_print;
 const PORT_DATA: u16 = 0x60;
 const PORT_STATUS: u16 = 0x64;
 const PORT_CMD: u16 = 0x64;
+const PORT_RESET: u16 = 0xCF9;
 
 const CMD_READ_CONFIG: u8 = 0x20;
 const CMD_WRITE_CONFIG: u8 = 0x60;
@@ -106,6 +107,16 @@ fn write_config(cfg: u8) {
 #[no_mangle]
 pub extern "C" fn krn_ps2_reboot() {
     outb(0xFE, PORT_CMD);
+
+    // Newer PCs may have no such controller, but a reset port instead.
+    // Wait about 0.1s first by reading a port, as the timer stands still
+    // in the interrupt of Ctrl+Alt+Del.
+    for _ in 0..100_000 {
+        inb(PORT_STATUS);
+    }
+
+    outb(0x02, PORT_RESET);
+    outb(0x06, PORT_RESET);
 }
 
 #[no_mangle]

@@ -2,6 +2,24 @@
 
 Changes made in GentleOS/32 Rust Edition, Luna's version of GentleOS/32.
 
+## R0.0.12a
+
+- SATA hard disks (AHCI): files, installing and booting, next to IDE ones
+- Settings, Installer: Restart warns when an app has unsaved changes
+- The kernel has room to grow: its working memory moved above 1 MB
+- The Installer makes a partition of at most 128 GB on bigger disks
+- Restarting also works on PCs without a keyboard controller
+
+Bug fixes:
+
+- USB: all controllers of chipsets with many of them are used, up to 8
+  UHCI, 6 OHCI and 4 EHCI, so no port is left out
+- USB: keyboards and mice with reports over 8 bytes work, and on USB 3
+  controllers they recover from errors
+- USB: slow drives get up to 10 seconds, and drives with small packets
+  work on UHCI controllers
+- Files: the size of a drive over 100 GB isn't cut off
+
 ## R0.0.11c
 
 - Notepad, Write, Sheet, Slides and Paint warn before unsaved changes are

@@ -20,9 +20,9 @@ boot one of them:
 - **CD:** burn `gentleos32-cd.iso`
 
 It runs from there as it is. To put it on a hard disk, press I while
-it loads: the Installer opens, lists the IDE hard disks and copies
-GentleOS to the one picked, with a FAT16 or FAT32 drive C: on the rest
-of it. **All the files on that disk are erased.** Then remove the
+it loads: the Installer opens, lists the IDE and SATA hard disks and
+copies GentleOS to the one picked, with a FAT16 or FAT32 drive C: on the
+rest of it, up to 128 GB. **All the files on that disk are erased.** Then remove the
 floppy, key or CD and restart.
 
 <img src="docs/installer.png" width="400" alt="The Installer listing a hard disk">
@@ -100,8 +100,8 @@ between slides in Slides, with PS/2 and USB mice.
 
 ## Files
 
-Browses the FAT12, FAT16 and FAT32 drives on IDE hard disks,
-CompactFlash cards and USB drives, and opens text files in Notepad. The
+Browses the FAT12, FAT16 and FAT32 drives on IDE and SATA hard
+disks, CompactFlash cards and USB drives, and opens text files in Notepad. The
 floppy is A:, the hard disk GentleOS is installed on C:, and the other
 drives get letters from D:. With disk writing
 on in Settings, N makes a folder, F2 renames and Del deletes. The
@@ -231,17 +231,17 @@ rustup target add i586-unknown-linux-gnu
 
 | Language | Share | Size |
 |---|---:|---:|
-| Rust | 90.4% | 802.8 KB |
+| Rust | 90.2% | 808.6 KB |
 | Python | 4.1% | 36.6 KB |
-| Assembly | 2.3% | 20.6 KB |
-| C | 2.0% | 17.9 KB |
+| Assembly | 2.5% | 22.7 KB |
+| C | 2.0% | 18.1 KB |
 | Makefile | 0.5% | 4.8 KB |
 | HTML | 0.4% | 3.7 KB |
 | Perl | 0.2% | 1.8 KB |
 | Shell | 0.0% | 0.2 KB |
 | Dockerfile | 0.0% | 0.1 KB |
 
-Counted by `tools/langstats.py` (`make languages`) from 889 KB of source, without vendor/ and the assets.
+Counted by `tools/langstats.py` (`make languages`) from 897 KB of source, without vendor/ and the assets.
 <!-- languages:end -->
 
 ## Credits

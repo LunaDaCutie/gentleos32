@@ -12,7 +12,8 @@ use crate::kernel::pci::PciDev;
 use crate::krn_print;
 use crate::os::AppState;
 
-const MAX: usize = 2;
+/// Some chipsets have five
+const MAX: usize = 6;
 const INTS: usize = 4;
 const TDS: usize = 4;
 
@@ -112,7 +113,7 @@ fn cc(t: *mut u32) -> u32 {
 }
 
 /// Run TDs 0..n on an ED, TD n is the empty tail
-fn run(c: &Ctl, ed: *mut u32, control: u32, carry: bool, n: usize, start: u32) -> Result<(), ()> {
+fn run(c: &Ctl, ed: *mut u32, control: u32, carry: bool, n: usize, start: u32, msecs: u32) -> Result<(), ()> {
     let tail = td(c, n);
     wr(tail, 0);
     wr(at(tail, 2), 0);
@@ -123,7 +124,7 @@ fn run(c: &Ctl, ed: *mut u32, control: u32, carry: bool, n: usize, start: u32) -
     wr(at(ed, 2), phys(td(c, 0)) | if carry { CARRY } else { 0 });
     wr(reg(c, COMMAND_STATUS), start);
 
-    let done = wait_for(2000, || {
+    let done = wait_for(msecs, || {
         let head = rd(at(ed, 2));
         head & HALTED != 0 || head & !0xf == phys(tail)
     });
@@ -153,7 +154,7 @@ pub fn control(i: usize, dev: &Dev, setup: *mut u8, data: *mut u8, len: usize, i
     set_td(td(c, n), status_dp | TOGGLE_1, 0, 0, phys(td(c, n + 1)));
     n += 1;
 
-    run(c, c.ed_control, ed_control(dev, 0, dev.mps0), false, n, CMD_CLF)?;
+    run(c, c.ed_control, ed_control(dev, 0, dev.mps0), false, n, CMD_CLF, 2000)?;
 
     Ok(if len > 0 { moved(td(c, 1), phys(data), len) } else { 0 })
 }
@@ -164,7 +165,7 @@ pub fn bulk(i: usize, dev: &Dev, ep: &mut Ep, input: bool, data: *mut u8, len: u
 
     // The toggle comes from the ED, which keeps it from one TD to the next
     set_td(td(c, 0), dp, phys(data), len, phys(td(c, 1)));
-    let result = run(c, c.ed_bulk, ed_control(dev, ep.num, ep.mps.max(8)), ep.toggle, 1, CMD_BLF);
+    let result = run(c, c.ed_bulk, ed_control(dev, ep.num, ep.mps.max(8)), ep.toggle, 1, CMD_BLF, super::BULK_MSECS);
     ep.toggle = rd(at(c.ed_bulk, 2)) & CARRY != 0;
 
     result.map(|_| moved(td(c, 0), phys(data), len))

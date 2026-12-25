@@ -944,6 +944,11 @@ unsafe extern "C" fn draw_window(window: *mut Window) {
     draw_info(a);
 }
 
+/// Whether a restart would lose changes, a cell being typed too
+pub fn unsaved() -> bool {
+    STATE.is_open() && (STATE.get().unsaved || STATE.get().editing)
+}
+
 unsafe extern "C" fn close_window(window: *mut Window) {
     let a = STATE.get();
 

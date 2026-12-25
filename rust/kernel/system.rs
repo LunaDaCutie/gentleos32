@@ -19,9 +19,9 @@ pub extern "C" fn krn_system_get_total_mem() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn krn_system_get_used_mem() -> u32 {
-    let (start, end) = super::mem::kernel_region();
+    let kernel: usize = super::mem::kernel_regions().iter().map(|(start, end)| end - start).sum();
 
-    (end - start + system_info().initrd_size as usize + heap_get_used_mem()) as u32
+    (kernel + system_info().initrd_size as usize + heap_get_used_mem()) as u32
 }
 
 #[no_mangle]

@@ -12,12 +12,20 @@ const MEM_UPPER_START: usize = 0x10_0000;
 
 extern "C" {
     static krn_link_start: u8;
+    static krn_link_data_end: u8;
+    static krn_link_bss_start: u8;
     static krn_link_end: u8;
 }
 
-/// Where the kernel is in memory, from the linker script
-pub fn kernel_region() -> (usize, usize) {
-    (core::ptr::addr_of!(krn_link_start) as usize, core::ptr::addr_of!(krn_link_end) as usize)
+/// Where the kernel is in memory, from the linker script: the code and
+/// data, then the BSS, which is above 1 MB when the rest is below
+pub fn kernel_regions() -> [(usize, usize); 2] {
+    use core::ptr::addr_of;
+
+    [
+        (addr_of!(krn_link_start) as usize, addr_of!(krn_link_data_end) as usize),
+        (addr_of!(krn_link_bss_start) as usize, addr_of!(krn_link_end) as usize),
+    ]
 }
 
 /// Whether the A20 line is on: with it off, the address 1 MB higher is the
@@ -81,17 +89,18 @@ fn enable_a20() {
 
 fn dump_system_regions() {
     let si = system_info();
-    let (krn_start, krn_end) = kernel_region();
+    let [(krn_start, krn_end), (bss_start, bss_end)] = kernel_regions();
     let initrd_end = si.initrd_start + si.initrd_size;
 
     krn_print!("System regions:\n");
     krn_print!("- Kernel:  %08x - %08x (%u KB)\n", krn_start, krn_end, (krn_end - krn_start) >> 10);
+    krn_print!("- BSS:     %08x - %08x (%u KB)\n", bss_start, bss_end, (bss_end - bss_start) >> 10);
     krn_print!("- Initrd:  %08x - %08x (%u KB)\n", si.initrd_start, initrd_end, si.initrd_size >> 10);
 }
 
 fn init_heap() {
     let si = system_info();
-    let (krn_start, krn_end) = kernel_region();
+    let [(krn_start, krn_end), (_, bss_end)] = kernel_regions();
     let initrd_start = si.initrd_start as usize;
     let initrd_end = initrd_start + si.initrd_size as usize;
     let mut low_start = 0x10000;
@@ -111,7 +120,7 @@ fn init_heap() {
         low_start = low_start.max(initrd_end);
     }
 
-    high_start = high_start.max(krn_end).max(initrd_end).max((si.install_start + si.install_size) as usize);
+    high_start = high_start.max(bss_end).max(initrd_end).max((si.install_start + si.install_size) as usize);
 
     unsafe {
         heap_add_region(low_start, low_end);

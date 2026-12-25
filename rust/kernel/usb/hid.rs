@@ -202,6 +202,7 @@ pub fn detach(slot: usize) {
 
     // Release the keys it held, or they would stay pressed
     if h.kind == HidKind::Keyboard {
+        let _lock = crate::kernel::cpu::Lock::new();
         keyboard_report(&mut Hid { last: h.last, held: 0, ..h }, &[0; 8]);
     }
 
@@ -229,7 +230,7 @@ pub fn attach(dev: Dev, iface: u8, kind: HidKind, ep: Ep) -> Option<usize> {
     }
 
     let buf = super::dma_alloc_reuse(n);
-    let mps = ep.mps.clamp(1, 8);
+    let mps = ep.mps.clamp(1, super::REPORT_MAX as u16);
 
     let slot = match dev.hc {
         Hc::Uhci(i) if !buf.is_null() => super::uhci::int_add(i, &dev, ep.num, mps, buf),

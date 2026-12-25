@@ -18,6 +18,9 @@ const SECTOR: usize = 512;
 pub const PART_START: u32 = 2048;
 /// The smallest disk, for an 8 MB partition
 pub const MIN_SECTORS: u32 = PART_START + 16384;
+/// The biggest partition, up to the 128 GB that 28-bit disk addresses
+/// reach. The rest of a bigger disk is left alone.
+const END_MAX: u32 = 1 << 28;
 /// Sectors written at a time
 const CHUNK: usize = 64;
 
@@ -217,6 +220,7 @@ pub fn step(disk: usize, step: usize) -> Result<(), &'static str> {
     let image = image().ok_or("Restart and press I while booting")?;
     let sectors = ata::disk(disk).sectors;
     let system = image.len().div_ceil(SECTOR);
+    let part_sectors = sectors.min(END_MAX).saturating_sub(PART_START);
 
     if sectors < MIN_SECTORS {
         return Err("The disk is too small, 9 MB at least");
@@ -229,7 +233,7 @@ pub fn step(disk: usize, step: usize) -> Result<(), &'static str> {
     let mut buf = Buffer::new().ok_or("Not enough memory")?;
 
     match step {
-        0 => format(disk, &mut buf, &layout(sectors - PART_START)),
+        0 => format(disk, &mut buf, &layout(part_sectors)),
         1 => {
             // All but the boot sector, which is written last
             let mut lba = 1;
@@ -254,14 +258,14 @@ pub fn step(disk: usize, step: usize) -> Result<(), &'static str> {
             b[3..62].fill(0);
 
             // One partition, active, from 1 MB to the end, with LBA only
-            let fat32 = layout(sectors - PART_START).fat32;
+            let fat32 = layout(part_sectors).fat32;
             b[446..510].fill(0);
             b[446] = 0x80;
             b[447..450].copy_from_slice(&[0xfe, 0xff, 0xff]);
             b[450] = if fat32 { 0x0c } else { 0x0e };
             b[451..454].copy_from_slice(&[0xfe, 0xff, 0xff]);
             put32(b, 454, PART_START);
-            put32(b, 458, sectors - PART_START);
+            put32(b, 458, part_sectors);
             b[510] = 0x55;
             b[511] = 0xaa;
             write(disk, 0, 1, b)?;

@@ -61,10 +61,13 @@ static const char *DEPTH_NAMES[DEPTHS] = { "256 colors", "65536 colors", "16.7 m
 enum {
     STAGE2_START_LBA = 2,
     KERNEL_DEST = 0x10000,
-    INITRD_DEST = 0x100000,
+    UPPER_MEM = 0x100000,
+    /* After the kernel's BSS, see misc/kernel-lomem.ld */
+    INITRD_DEST = 0x140000,
     /* Low memory for loading the system image before it's copied up */
-    INSTALL_BUF_SEG = 0x8000,
+    INSTALL_BUF_SEG = 0x9000,
     INSTALL_CHUNK = 64,
+    INSTALL_BUF_END_KB = 608,
 };
 
 enum {
@@ -111,7 +114,7 @@ initrd_fits_upper_mem(void)
     uint32_t initrd_size = (uint32_t)initrd_sectors * 512;
     uint32_t upper_mem_size = mboot_info.mem_upper * 1024;
 
-    return initrd_size <= upper_mem_size;
+    return INITRD_DEST - UPPER_MEM + initrd_size <= upper_mem_size;
 }
 
 static void
@@ -156,6 +159,7 @@ load_install_image(void)
 
     if (initrd_sectors == 0 || mboot_info.mods_count != 1
         || start + (uint32_t)total * 512 > 0x100000 + mboot_info.mem_upper * 1024
+        || mboot_info.mem_lower < INSTALL_BUF_END_KB
         || KERNEL_DEST + (uint32_t)kernel_sectors * 512 > ((uint32_t)INSTALL_BUF_SEG << 4)) {
         print_str("\r\nNot enough memory to install\r\n");
         return;

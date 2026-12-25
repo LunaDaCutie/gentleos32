@@ -91,6 +91,7 @@ struct State {
 pub const LOSE_CLOSE: u8 = 1;
 pub const LOSE_OPEN: u8 = 2;
 pub const LOSE_NEW: u8 = 3;
+pub const LOSE_RESTART: u8 = 4;
 
 /// The second try has to come after a double click, and while the user
 /// still knows about the warning
@@ -127,6 +128,30 @@ impl Warning {
         unsafe { crate::status!(c"%s", msg.as_ptr()) };
         false
     }
+}
+
+/// Restart the PC, after a warning when an app has unsaved changes
+pub fn restart(warning: &mut Warning) {
+    let apps = [
+        (super::notepad::unsaved(), "Notepad"),
+        (super::write::unsaved(), "Write"),
+        (super::sheet::unsaved(), "Sheet"),
+        (super::slides::unsaved(), "Slides"),
+        (super::paint::unsaved(), "Paint"),
+    ];
+
+    if let Some((_, name)) = apps.iter().find(|a| a.0) {
+        // The line is one byte in the font, not UTF-8
+        let mut msg = crate::text!(80, "{} has unsaved changes  ", name);
+        msg.push(0xb3);
+        let _ = core::fmt::Write::write_str(&mut msg, "  Restart again to lose them");
+
+        if !warning.again(LOSE_RESTART, msg.as_cstr()) {
+            return;
+        }
+    }
+
+    crate::kernel::ps2::krn_ps2_reboot();
 }
 
 /// The app the Save dialog saves for
@@ -684,7 +709,10 @@ unsafe extern "C" fn list_right_label(_: *mut ListWidget, index: i32) -> *const 
 
     a.right_label = if a.vol < 0 {
         let v = fat::volume(fat::nth(index as usize));
-        text!(16, "{}  {} MB  ", fat::kind_name(v.kind), v.size_kb >> 10)
+        match v.size_kb >> 10 {
+            mb if mb >= 10000 => text!(16, "{}  {} GB  ", fat::kind_name(v.kind), mb >> 10),
+            mb => text!(16, "{}  {} MB  ", fat::kind_name(v.kind), mb),
+        }
     } else if a.entries[index as usize].is_dir() {
         text!(16, "Folder  ")
     } else {
